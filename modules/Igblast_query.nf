@@ -61,6 +61,8 @@ process Igblast_query {
     AssignGenes.py igblast -s \${FILE}.fa -b /usr/local/share/igblast --organism ${igblast_organism} --loci ${igblast_loci} --format airr |& tee -a igblast_report.log # output is *_igblast.tsv
     # test that the AssignGenes.py igblast --format airr is ok
     expected="sequence_id	sequence	sequence_aa	locus	stop_codon	vj_in_frame	v_frameshift	productive	rev_comp	complete_vdj	d_frame	v_call	d_call	j_call	c_call	sequence_alignment	germline_alignment	sequence_alignment_aa	germline_alignment_aa	v_alignment_start	v_alignment_end	d_alignment_start	d_alignment_end	j_alignment_start	j_alignment_end	c_alignment_start	c_alignment_end	v_sequence_alignment	v_sequence_alignment_aa	v_germline_alignment	v_germline_alignment_aa	d_sequence_alignment	d_sequence_alignment_aa	d_germline_alignment	d_germline_alignment_aa	j_sequence_alignment	j_sequence_alignment_aa	j_germline_alignment	j_germline_alignment_aa	c_sequence_alignment	c_sequence_alignment_aa	c_germline_alignment	c_germline_alignment_aa	fwr1	fwr1_aa	cdr1	cdr1_aa	fwr2	fwr2_aa	cdr2	cdr2_aa	fwr3	fwr3_aa	fwr4	fwr4_aa	cdr3	cdr3_aa	junction	junction_length	junction_aa	junction_aa_length	v_score	d_score	j_score	c_score	v_cigar	d_cigar	j_cigar	c_cigar	v_support	d_support	j_support	c_support	v_identity	d_identity	j_identity	c_identity	v_sequence_start	v_sequence_end	v_germline_start	v_germline_end	d_sequence_start	d_sequence_end	d_germline_start	d_germline_end	j_sequence_start	j_sequence_end	j_germline_start	j_germline_end	c_sequence_start	c_sequence_end	c_germline_start	c_germline_end	fwr1_start	fwr1_end	cdr1_start	cdr1_end	fwr2_start	fwr2_end	cdr2_start	cdr2_end	fwr3_start	fwr3_end	fwr4_start	fwr4_end	cdr3_start	cdr3_end	np1	np1_length	np2	np2_length"
+    # names and order of the columns of the output files, before the sequence_alignment_with_gaps and germline_alignment_with_gaps columns. Used by the R code below and for the sequences that igblast cannot annotate (else part below), so that the files of all the sequences have the same header: collectFile in main.nf keeps the header of the first file, whatever the sequence
+    reordered="sequence_id rev_comp stop_codon vj_in_frame v_frameshift complete_vdj d_frame productive v_call d_call j_call c_call locus sequence sequence_alignment germline_alignment sequence_aa sequence_alignment_aa germline_alignment_aa v_alignment_start v_alignment_end d_alignment_start d_alignment_end j_alignment_start j_alignment_end c_alignment_start c_alignment_end v_sequence_alignment v_sequence_alignment_aa v_germline_alignment v_germline_alignment_aa d_sequence_alignment d_sequence_alignment_aa d_germline_alignment d_germline_alignment_aa j_sequence_alignment j_sequence_alignment_aa j_germline_alignment j_germline_alignment_aa c_sequence_alignment c_sequence_alignment_aa c_germline_alignment c_germline_alignment_aa fwr1 fwr1_aa cdr1 cdr1_aa fwr2 fwr2_aa cdr2 cdr2_aa fwr3 fwr3_aa fwr4 fwr4_aa cdr3 cdr3_aa junction junction_length junction_aa junction_aa_length v_score d_score j_score c_score v_cigar d_cigar j_cigar c_cigar v_support d_support j_support c_support v_identity d_identity j_identity c_identity v_sequence_start v_sequence_end v_germline_start v_germline_end d_sequence_start d_sequence_end d_germline_start d_germline_end j_sequence_start j_sequence_end j_germline_start j_germline_end c_sequence_start c_sequence_end c_germline_start c_germline_end fwr1_start fwr1_end cdr1_start cdr1_end fwr2_start fwr2_end cdr2_start cdr2_end fwr3_start fwr3_end cdr3_start cdr3_end fwr4_start fwr4_end np1 np1_length np2 np2_length"
     if [[ -s ./\${FILE}_igblast.tsv ]]; then # -s means --format airr has worked
         # convert to tsv
         # Also convert data from the web interface IMGT/HighV-QUEST
@@ -79,14 +81,14 @@ process Igblast_query {
         Rscript -e '
             args = commandArgs(trailingOnly=TRUE)
             db <- read.table(args[1], sep = "\\t", header = TRUE)
-            reorder_names <- c("sequence_id", "rev_comp", "stop_codon", "vj_in_frame", "v_frameshift", "complete_vdj", "d_frame", "productive", "v_call", "d_call", "j_call", "c_call", "locus", "sequence", "sequence_alignment", "germline_alignment", "sequence_aa", "sequence_alignment_aa", "germline_alignment_aa", "v_alignment_start", "v_alignment_end", "d_alignment_start", "d_alignment_end", "j_alignment_start", "j_alignment_end", "c_alignment_start", "c_alignment_end", "v_sequence_alignment", "v_sequence_alignment_aa", "v_germline_alignment", "v_germline_alignment_aa", "d_sequence_alignment", "d_sequence_alignment_aa", "d_germline_alignment", "d_germline_alignment_aa", "j_sequence_alignment", "j_sequence_alignment_aa", "j_germline_alignment", "j_germline_alignment_aa", "c_sequence_alignment", "c_sequence_alignment_aa", "c_germline_alignment", "c_germline_alignment_aa", "fwr1", "fwr1_aa", "cdr1", "cdr1_aa", "fwr2", "fwr2_aa", "cdr2", "cdr2_aa", "fwr3", "fwr3_aa", "fwr4", "fwr4_aa", "cdr3", "cdr3_aa", "junction", "junction_length", "junction_aa", "junction_aa_length", "v_score", "d_score", "j_score", "c_score", "v_cigar", "d_cigar", "j_cigar", "c_cigar", "v_support", "d_support", "j_support", "c_support", "v_identity", "d_identity", "j_identity", "c_identity", "v_sequence_start", "v_sequence_end", "v_germline_start", "v_germline_end", "d_sequence_start", "d_sequence_end", "d_germline_start", "d_germline_end", "j_sequence_start", "j_sequence_end", "j_germline_start", "j_germline_end", "c_sequence_start", "c_sequence_end", "c_germline_start", "c_germline_end", "fwr1_start", "fwr1_end", "cdr1_start", "cdr1_end", "fwr2_start", "fwr2_end", "cdr2_start", "cdr2_end", "fwr3_start", "fwr3_end", "cdr3_start", "cdr3_end", "fwr4_start", "fwr4_end", "np1", "np1_length", "np2", "np2_length")
+            reorder_names <- strsplit(args[2], " ")[[1]] # reordered variable of the bash code: names and order of the output columns
             if( ! (all(names(db) %in% reorder_names) & all(reorder_names %in% names(db)))){
             stop(paste0("\\n\\n================\\n\\nERROR IN Igblast_query PROCESS.\\nNAMES OF OUTPUT DATA BASE IS DIFFERENT FROM EXPECTED.\\nNAMES:\\n", sort(names(db)), "\\nEXPECTED:\\n", sort(reorder_names), "\\n\\n================\\n\\n"), call. = FALSE)
             }else{
                 db <- db[ , match(reorder_names, names(db))]
                 write.table(db, file = args[1], row.names = FALSE, col.names = TRUE, quote = FALSE, sep = "\\t")
             }
-        ' \${FILE}_igblast.tsv |& tee -a igblast_report.log
+        ' \${FILE}_igblast.tsv "\$reordered" |& tee -a igblast_report.log
         # end reorder names
         # add _with_gaps
         if [[ -s blast_format.tsv ]]; then # -s means MakeDb.py igblast has worked
@@ -164,11 +166,13 @@ process Igblast_query {
         fi
         # end if no alignment
     else
-        echo \$expected > igblast_aligned_seq.tsv
-        echo \$expected > igblast_unaligned_seq.tsv
+        # igblast cannot annotate the sequence: same header as for the annotated sequences (see the reordered variable above)
+        echo "\$reordered sequence_alignment_with_gaps germline_alignment_with_gaps" | tr ' ' '\\t' > igblast_aligned_seq.tsv
+        cp igblast_aligned_seq.tsv igblast_unaligned_seq.tsv
         SEQ_NAME=\$(awk 'FNR==NR{lineKind=(NR-1)%2 ; if(lineKind==0){sub(/^>/,"") ; print}}' \${FILE}.fa)
         SEQ=\$(awk 'FNR==NR{lineKind=(NR-1)%2 ; if(lineKind==1){print}}' \${FILE}.fa)
-        echo -e "\$SEQ_NAME\\t\\t\\t\\t\\t\\t\\t\\t\\t\\t\\t\\t\\t\$SEQ" >> igblast_unaligned_seq.tsv # append as a new line
+        # append the sequence as a new line, with as many columns as the header: sequence_id and sequence columns filled, the others empty
+        awk -v name="\$SEQ_NAME" -v seq="\$SEQ" 'BEGIN{FS = "\\t" ; OFS = "\\t"}{for(i1 = 1; i1 <= NF; i1++){if(\$i1 == "sequence_id"){\$i1 = name}else if(\$i1 == "sequence"){\$i1 = seq}else{\$i1 = ""}} ; print}' igblast_aligned_seq.tsv >> igblast_unaligned_seq.tsv
     fi
     """
     // write ${} between "" to make a single argument when the variable is made of several values separated by a space. Otherwise, several arguments will be considered
