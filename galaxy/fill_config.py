@@ -261,7 +261,7 @@ def main():
     locked = set()
     if args.locked:
         with open(args.locked, encoding="utf-8") as f:
-            locked = {l.split("#")[0].strip() for l in f} - {""}
+            locked = {line.split("#")[0].strip() for line in f} - {""}
 
     values = {}
     try:

@@ -10,7 +10,7 @@ The *galaxy/repertoire_profiler.xml* Galaxy tool runs the whole pipeline inside 
 
 <pre>
 bash galaxy/local/serve.sh    # local Galaxy with the tool, at http://127.0.0.1:9090 (Ctrl+C to stop)
-bash galaxy/local/test.sh     # lint (tool and Tool Shed repository) and tests of the tool (each test runs the whole pipeline)
+bash galaxy/local/test.sh     # lint (tool and Tool Shed repository) and tests of the tool (the first four run the whole pipeline)
 python3 galaxy/local/watch.py # in a second terminal: progress of the nextflow processes of the running job (serve.sh or test.sh)
 </pre>
 

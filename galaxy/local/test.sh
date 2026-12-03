@@ -12,8 +12,9 @@
 # 1) checks that the form of galaxy/repertoire_profiler.xml still matches nextflow.config (check_tool.py)
 # 2) planemo lint of the tool, with the conda requirements
 # 3) planemo shed_lint of the Tool Shed repository (.shed.yml at the root of the repository)
-# 4) planemo test: runs the tests of the tool in a temporary local Galaxy. Each test runs the whole pipeline
-#    (about 15 minutes each, much longer the first time, which pulls the container images).
+# 4) planemo test: runs the tests of the tool in a temporary local Galaxy. The first four tests run the whole pipeline
+#    (a few minutes each, much longer the first time, which pulls the container images); the last three stop in
+#    fill_config.py, before nextflow runs (checks of the parameter file).
 #    Progress of the nextflow processes of the running test, in a second terminal: python3 galaxy/local/watch.py
 #    Report: ${RP_WORK_DIR}/tool_test_output.html
 #

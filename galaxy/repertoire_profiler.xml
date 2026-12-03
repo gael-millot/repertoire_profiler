@@ -53,6 +53,13 @@
         <!-- dot command: nextflow renders reports/nf_dag.png with it -->
         <requirement type="package" version="@GRAPHVIZ_VERSION@">graphviz</requirement>
     </requirements>
+    <!-- files of this folder used by the command, for the destinations that do not share the tool folder (Pulsar). The pipeline
+         files are in the parent folder here, which cannot be listed: the galaxy-tools copy of this tool, where they are in
+         nf-pipelines/repertoire_profiler, lists them too -->
+    <required_files>
+        <include path="fill_config.py"/>
+        <include path="locked_params.txt"/>
+    </required_files>
     <version_command>echo 'repertoire_profiler @TOOL_VERSION@'</version_command>
     <command detect_errors="exit_code"><![CDATA[
 #import re
@@ -155,10 +162,10 @@ results_dir=\$(ls -d results/repertoire_profiler_*) &&
 cp "\$results_dir/report.html" '$report' &&
 mkdir -p '$report.extra_files_path' &&
 cp -r "\$results_dir"/. '$report.extra_files_path' &&
-#if $output_options.zip:
+#if str($output_options.zip) == 'true':
     (cd results && python3 -m zipfile -c '$results_zip' "\$(basename "\$results_dir")") &&
 #end if
-#if $output_options.tables:
+#if str($output_options.tables) == 'true':
     mkdir tables &&
     cp "\$results_dir"/tsv/*.tsv tables/ &&
 #end if
