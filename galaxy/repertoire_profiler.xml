@@ -520,6 +520,30 @@ echo "result folder: \$results_dir"
                 <extra_files type="file" name="tsv/productive_seq.tsv" value="test3_productive_seq_names.txt" compare="contains"/>
             </output>
         </test>
+        <!-- T cell receptors (igblast_loci tr), alpha chain, on a TRA sequence. Only one chain: the Repertoire process of the pipeline
+             takes one locus at a time (except the IG kappa and lambda loci together), and the test data have no TRB sequence for the
+             beta chain, default of the tr case. Two fasta datasets, merged by the command: the TRA sequence and the sequence that
+             IgBlast cannot annotate (a single file with a single sequence stops in the Split_fasta process of the pipeline, whose
+             output file then has the name of its input file) -->
+        <test expect_num_outputs="1">
+            <conditional name="input">
+                <param name="input_type" value="fasta"/>
+                <param name="fasta" value="human_IGH/X02592.1_Human_mRNA_T-cell_receptor_alpha_chain.fasta,human_IGH/igblast_fail.fasta" ftype="fasta"/>
+            </conditional>
+            <section name="annotation">
+                <conditional name="loci">
+                    <param name="igblast_loci" value="tr"/>
+                    <param name="chains" value="igblast_T_alpha_chain"/>
+                </conditional>
+            </section>
+            <output name="report" ftype="html">
+                <assert_contents>
+                    <has_text text="Repertoire Profiler Report"/>
+                </assert_contents>
+                <extra_files type="file" name="reports/nextflow.config" value="test4_nextflow_config_lines.txt" compare="contains"/>
+                <extra_files type="file" name="tsv/productive_seq.tsv" value="test4_productive_seq_lines.txt" compare="contains"/>
+            </output>
+        </test>
         <!-- The next tests stop in fill_config.py, before nextflow runs.
              A Mafft option of the parameter file with shell metacharacters (the options are pasted into the command lines of the
              processes; the form refuses them with the validator of the field) -->

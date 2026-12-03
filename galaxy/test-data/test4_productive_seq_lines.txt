@@ -1,0 +1,3 @@
+X02592_1_Human_mRNA_T_cell_receptor_alpha_chain
+TRAV8-4*01
+TRAJ3*01

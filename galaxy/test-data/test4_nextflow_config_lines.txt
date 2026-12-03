@@ -1,0 +1,5 @@
+igblast_loci = "tr"
+igblast_B_heavy_chain = "FALSE"
+igblast_T_alpha_chain = "TRUE"
+igblast_T_beta_chain = "FALSE"
+igblast_T_gamma_chain = "FALSE"
