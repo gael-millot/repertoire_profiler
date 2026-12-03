@@ -288,9 +288,17 @@ echo "result folder: \$results_dir"
                 <option value="j_germline_alignment">j_germline_alignment: j_germline_alignment and j_germline_alignment_aa</option>
                 <option value="c_germline_alignment">c_germline_alignment: c_germline_alignment and c_germline_alignment_aa</option>
             </param>
-            <param name="align_abalign_options" type="text" value="-z 0 -g" label="Abalign options (align_abalign_options)" help="See https://github.com/gael-millot/repertoire_profiler/blob/master/bin/abalign_CLI_help.txt. The -ah/-al and -sp options are already set by the pipeline."/>
-            <param name="align_mafft_all_options" type="text" value="--localpair --maxiterate 1000 --op 10 --leavegappyregion --thread -1" label="Mafft options, alignment of all the sequences (align_mafft_all_options)" help="See https://mafft.cbrc.jp/alignment/software/manual/manual.html, notably the Speed-oriented methods section for thousands of sequences. Keep --thread -1 to use the available resources."/>
-            <param name="align_mafft_clonal_options" type="text" value="--localpair --maxiterate 1000 --op 10 --leavegappyregion --thread -1" label="Mafft options, alignments of the clonal groups (align_mafft_clonal_options)" help="See https://mafft.cbrc.jp/alignment/software/manual/manual.html. Keep --thread -1 to use the available resources."/>
+            <!-- the options are pasted into the command lines of the processes: only the characters of OPTIONS_RE of fill_config.py,
+                 which checks them again (parameter file included), as does conf/CheckVariables.nf -->
+            <param name="align_abalign_options" type="text" value="-z 0 -g" label="Abalign options (align_abalign_options)" help="See https://github.com/gael-millot/repertoire_profiler/blob/master/bin/abalign_CLI_help.txt. The -ah/-al and -sp options are already set by the pipeline. Only letters, digits, spaces and . _ , = + - are allowed.">
+                <validator type="regex" message="Only letters, digits, spaces and . _ , = + - are allowed">^[A-Za-z0-9 ._,=+-]*$</validator>
+            </param>
+            <param name="align_mafft_all_options" type="text" value="--localpair --maxiterate 1000 --op 10 --leavegappyregion --thread -1" label="Mafft options, alignment of all the sequences (align_mafft_all_options)" help="See https://mafft.cbrc.jp/alignment/software/manual/manual.html, notably the Speed-oriented methods section for thousands of sequences. Keep --thread -1 to use the available resources. Only letters, digits, spaces and . _ , = + - are allowed.">
+                <validator type="regex" message="Only letters, digits, spaces and . _ , = + - are allowed">^[A-Za-z0-9 ._,=+-]*$</validator>
+            </param>
+            <param name="align_mafft_clonal_options" type="text" value="--localpair --maxiterate 1000 --op 10 --leavegappyregion --thread -1" label="Mafft options, alignments of the clonal groups (align_mafft_clonal_options)" help="See https://mafft.cbrc.jp/alignment/software/manual/manual.html. Keep --thread -1 to use the available resources. Only letters, digits, spaces and . _ , = + - are allowed.">
+                <validator type="regex" message="Only letters, digits, spaces and . _ , = + - are allowed">^[A-Za-z0-9 ._,=+-]*$</validator>
+            </param>
         </section>
         <section name="graphics" title="Graphics" expanded="false" help="Trees of the clonal groups and donuts of the clonal group frequencies. The meta_legend parameter of this section of nextflow.config is with the metadata table above.">
             <param name="germ_tree_kind" type="select" label="Tree layout (germ_tree_kind)" help="See https://yulab-smu.top/treedata-book/chapter4.html#tree-layouts">
@@ -379,7 +387,7 @@ echo "result folder: \$results_dir"
             <param name="zip" type="boolean" checked="false" label="Result folder as a separate zip dataset" help="Same content as the download of the report."/>
         </section>
         <section name="advanced" title="Parameter file" expanded="false">
-            <param name="params" type="data" format="json" optional="true" label="Parameter file (optional)" help="JSON object {&quot;parameter&quot;: &quot;value&quot;} of nextflow.config parameters, e.g., {&quot;clone_distance&quot;: &quot;0.2&quot;}. Its values replace those of the form, to reuse a set of parameters. The input and output paths, the execution parameters (Local / Cluster execution section of nextflow.config) and the iTOL parameters cannot be set."/>
+            <param name="params" type="data" format="json" optional="true" label="Parameter file (optional)" help="JSON object {&quot;parameter&quot;: &quot;value&quot;} of nextflow.config parameters, e.g., {&quot;clone_distance&quot;: &quot;0.2&quot;}. Its values replace those of the form, to reuse a set of parameters. The input and output paths, the execution parameters (Local / Cluster execution section of nextflow.config) and the iTOL parameters cannot be set. Its values cannot contain quotes, backslashes or $, and the Mafft and Abalign options can only contain letters, digits, spaces and . _ , = + -."/>
         </section>
     </inputs>
     <outputs>
@@ -494,6 +502,21 @@ echo "result folder: \$results_dir"
                 <extra_files type="file" name="reports/nextflow.config" value="test3_nextflow_config_lines.txt" compare="contains"/>
                 <extra_files type="file" name="tsv/productive_seq.tsv" value="test3_productive_seq_names.txt" compare="contains"/>
             </output>
+        </test>
+        <!-- The next tests stop in fill_config.py, before nextflow runs.
+             A Mafft option of the parameter file with shell metacharacters (the options are pasted into the command lines of the
+             processes; the form refuses them with the validator of the field) -->
+        <test expect_failure="true" expect_exit_code="1">
+            <conditional name="input">
+                <param name="input_type" value="fasta"/>
+                <param name="fasta" value="human_IGH_part1.fasta" ftype="fasta"/>
+            </conditional>
+            <section name="advanced">
+                <param name="params" value="params_shell.json" ftype="json"/>
+            </section>
+            <assert_stderr>
+                <has_text text="align_mafft_all_options: only letters, digits, spaces and . _ , = + - are allowed"/>
+            </assert_stderr>
         </test>
     </tests>
     <help><![CDATA[

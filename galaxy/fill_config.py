@@ -27,7 +27,10 @@ Sources of values, applied in this order (a later source wins):
 
 Values of the first two sources are untrusted and strictly checked: no quote,
 backslash, dollar, backtick or newline, so that nothing can be interpolated or
-executed by Groovy when nextflow reads the config. Booleans become "TRUE" or
+executed by Groovy when nextflow reads the config. The mafft and Abalign options
+(OPTION_PARAMS), pasted without quotes into the shell commands of the pipeline
+processes, can only contain letters, digits, spaces and . _ , = + -, so that no
+shell command can be added to them. Booleans become "TRUE" or
 "FALSE" and numbers are written without exponent ("1" for 1.0), as expected by
 conf/CheckVariables.nf.
 
@@ -56,6 +59,11 @@ PARAM_RE = re.compile(
 SECTION_RE = re.compile(r"^##\s+(?P<title>\S.*?)\s*##$")
 END_USER_SECTION = "End Parameters that must be set by the user"
 FORBIDDEN_CHARS = set("\"'\\$\n\r`")
+# parameters pasted without quotes into the shell commands of the pipeline processes (modules/Mafft_align.nf and
+# modules/Abalign_align_aa.nf): their user values can only contain the characters of OPTIONS_RE, as also checked by
+# conf/CheckVariables.nf and by the validators of the Galaxy form
+OPTION_PARAMS = {"align_abalign_options", "align_mafft_all_options", "align_mafft_clonal_options"}
+OPTIONS_RE = re.compile(r"[A-Za-z0-9 ._,=+-]*")
 
 
 def parse(lines):
@@ -110,6 +118,8 @@ def check_user_value(name, value):
         raise ValueError(f"{name}: forbidden character(s) {''.join(sorted(bad))!r}")
     if len(value) > 1000:
         raise ValueError(f"{name}: value too long")
+    if name in OPTION_PARAMS and not OPTIONS_RE.fullmatch(value):
+        raise ValueError(f"{name}: only letters, digits, spaces and . _ , = + - are allowed, not {value!r}")
     return value
 
 
