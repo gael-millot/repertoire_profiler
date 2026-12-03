@@ -1,4 +1,7 @@
 {
  "donut_legend_limit": "0.1",
- "germ_tree_label_size": "2.5"
+ "germ_tree_label_size": "2.5",
+ "donut_hole_size": 0.00005,
+ "germ_tree_leaf_size": 3.0,
+ "germ_tree_legend": false
 }

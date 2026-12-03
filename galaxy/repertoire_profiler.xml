@@ -518,6 +518,44 @@ echo "result folder: \$results_dir"
                 <has_text text="align_mafft_all_options: only letters, digits, spaces and . _ , = + - are allowed"/>
             </assert_stderr>
         </test>
+        <!-- A locked parameter in the parameter file. The folder is a list collection whose element identifiers give the same
+             file name (seq): the copies are named seq, seq_2 and seq_3 -->
+        <test expect_failure="true" expect_exit_code="1">
+            <conditional name="input">
+                <param name="input_type" value="folder"/>
+                <param name="fasta_folder">
+                    <collection type="list">
+                        <element name="seq.fasta" value="human_IGH/P1_BC14_TTACGGGT.fasta" ftype="fasta"/>
+                        <element name="seq.fa" value="human_IGH/P1_BC15_GAATGAGT.fasta" ftype="fasta"/>
+                        <element name="seq" value="human_IGH/P1_BC17_AGAGATCT.fasta" ftype="fasta"/>
+                    </collection>
+                </param>
+            </conditional>
+            <section name="advanced">
+                <param name="params" value="params_locked.json" ftype="json"/>
+            </section>
+            <assert_command>
+                <has_text text="'sample/seq.fasta'"/>
+                <has_text text="'sample/seq_2.fasta'"/>
+                <has_text text="'sample/seq_3.fasta'"/>
+            </assert_command>
+            <assert_stderr>
+                <has_text text="locked parameter(s): phylo_tree_itolkey"/>
+            </assert_stderr>
+        </test>
+        <!-- A $ in a value of the parameter file (Groovy would run the code of ${...} when nextflow reads the config) -->
+        <test expect_failure="true" expect_exit_code="1">
+            <conditional name="input">
+                <param name="input_type" value="fasta"/>
+                <param name="fasta" value="human_IGH_part1.fasta" ftype="fasta"/>
+            </conditional>
+            <section name="advanced">
+                <param name="params" value="params_dollar.json" ftype="json"/>
+            </section>
+            <assert_stderr>
+                <has_text text="meta_legend: forbidden character(s) '$'"/>
+            </assert_stderr>
+        </test>
     </tests>
     <help><![CDATA[
 **Usage notice**: https://github.com/gael-millot/repertoire_profiler/tree/web

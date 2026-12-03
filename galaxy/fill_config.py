@@ -30,7 +30,7 @@ backslash, dollar, backtick or newline, so that nothing can be interpolated or
 executed by Groovy when nextflow reads the config. The mafft and Abalign options
 (OPTION_PARAMS), pasted without quotes into the shell commands of the pipeline
 processes, can only contain letters, digits, spaces and . _ , = + -, so that no
-shell command can be added to them. Booleans become "TRUE" or
+shell command can be added to them. In both sources, booleans become "TRUE" or
 "FALSE" and numbers are written without exponent ("1" for 1.0), as expected by
 conf/CheckVariables.nf.
 
@@ -110,9 +110,7 @@ def parse(lines):
 
 
 def check_user_value(name, value):
-    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
-        raise ValueError(f"{name}: value must be a string or a number")
-    value = str(value)
+    """Untrusted value, as a string of nextflow.config -> the same string, or ValueError."""
     bad = FORBIDDEN_CHARS.intersection(value)
     if bad:
         raise ValueError(f"{name}: forbidden character(s) {''.join(sorted(bad))!r}")
@@ -135,15 +133,34 @@ def format_number(name, value):
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
-def galaxy_value(name, value):
-    """Value of the Galaxy inputs JSON -> string of nextflow.config."""
+def config_string(name, value):
+    """Boolean, number or string of the Galaxy form or of a --values file -> string of nextflow.config (None for another type).
+
+    Booleans become "TRUE" or "FALSE" and numbers are written without exponent, as expected by conf/CheckVariables.nf.
+    """
     if isinstance(value, bool):
         return "TRUE" if value else "FALSE"
     if isinstance(value, (int, float)):
         return format_number(name, value)
     if isinstance(value, str):
         return value
-    raise ValueError(f"{name}: unexpected value {value!r} in the Galaxy inputs (list it in --galaxy-ignore if it is not a nextflow.config parameter)")
+    return None
+
+
+def galaxy_value(name, value):
+    """Value of the Galaxy inputs JSON -> string of nextflow.config."""
+    text = config_string(name, value)
+    if text is None:
+        raise ValueError(f"{name}: unexpected value {value!r} in the Galaxy inputs (list it in --galaxy-ignore if it is not a nextflow.config parameter)")
+    return text
+
+
+def file_value(name, value):
+    """Value of the --values JSON file (web page, parameter file of the Galaxy tool) -> string of nextflow.config."""
+    text = config_string(name, value)
+    if text is None:
+        raise ValueError(f"{name}: value must be a string, a number or a boolean, not {value!r}")
+    return text
 
 
 def flatten_galaxy_inputs(tree, ignore, where=""):
@@ -284,7 +301,7 @@ def main():
             forbidden = locked.intersection(user_values)
             if forbidden:
                 raise ValueError("locked parameter(s): " + ", ".join(sorted(forbidden)))
-            values.update({k: check_user_value(k, v) for k, v in user_values.items()})
+            values.update({k: check_user_value(k, file_value(k, v)) for k, v in user_values.items()})
         for item in args.set:
             name, sep, value = item.partition("=")
             if not sep:
