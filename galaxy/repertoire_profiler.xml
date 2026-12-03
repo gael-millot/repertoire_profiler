@@ -34,8 +34,10 @@
                                     to the containers but only mounts the common parent folder of the task files and of the bin folder
                                   - env XDG_CACHE_HOME=/tmp: with no-home, quarto cannot create its cache in $HOME
             APPTAINER_TMPDIR      (optional) temporary folder used to build the images, default: the job working folder
-        - destination with at least 10 cores and 16 GB for full speed
-          (immcantation_10cpu label of nextflow.config; lower values are applied by process.resourceLimits)
+        - destination with at least 10 cores and 18 GB for full speed (immcantation_10cpu label of nextflow.config: 10 cores
+          and 15 GB, plus 2.5 GB for Nextflow; lower values are applied by process.resourceLimits)
+        - memory of the job: GALAXY_MEMORY_MB (set by Galaxy for Slurm jobs, or in the env of the destination), otherwise the
+          memory of the computer. 2560 MB of it are kept for the Nextflow JVM (heap of at most 2 GB), the processes get the rest
         - allow the HTML report to be displayed without sanitization (Admin > Allowlist), otherwise its scripts and styles are removed
         - optional: live_tool_output_reporting: true in the parameters of the destination, so that the users follow the nextflow processes
           of their running job (one line per started task) in the dataset details, Tool Standard Output. The Galaxy server reads it
@@ -100,6 +102,16 @@ ln -s '$pipeline/bin' bin &&
     cp '$metadata.meta_file' metadata.tsv &&
 #end if
 
+## memory of the job: GALAXY_MEMORY_MB (set by Galaxy from the job runner, e.g., Slurm, or by the destination), otherwise the memory
+## of the computer, as the nextflow local executor would assume. 2560 MB are kept for the Nextflow JVM (heap of at most 2 GB, NXF_OPTS
+## below, plus its overhead): the processes get the rest (executor.memory and process.resourceLimits, written by fill_config.py)
+JOB_MEMORY_MB="\${GALAXY_MEMORY_MB:-\$(awk '/^MemTotal:/ {printf "%d", \$2 / 1024}' /proc/meminfo)}" &&
+TASK_MEMORY_MB=\$(( JOB_MEMORY_MB - 2560 )) &&
+if [ "\$TASK_MEMORY_MB" -lt 1024 ]; then
+    echo "ERROR: the job has \$JOB_MEMORY_MB MB of memory, while repertoire_profiler needs 2560 MB for Nextflow plus at least 1024 MB for its processes" >&2;
+    exit 1;
+fi &&
+
 ## nextflow.config of the job (copied by the pipeline into the reports folder): values of the form, then of the optional parameter file, then those of the server
 python3 '$__tool_directory__/fill_config.py'
     --template '$pipeline/nextflow.config'
@@ -127,11 +139,13 @@ python3 '$__tool_directory__/fill_config.py'
     --set "out_path_ini=\$PWD/results"
     --set result_folder_name=repertoire_profiler
     --cpus "\${GALAXY_SLOTS:-1}"
-    --memory-mb "\${GALAXY_MEMORY_MB:-}"
+    --memory-mb "\$TASK_MEMORY_MB"
     -o nextflow.config &&
 
 export NXF_HOME="\$PWD/.nextflow_home" &&
 export NXF_OFFLINE=true &&
+## heap of the Nextflow JVM, within the 2560 MB kept for it above
+export NXF_OPTS='-Xms512m -Xmx2g' &&
 export APPTAINER_TMPDIR="\${APPTAINER_TMPDIR:-\$PWD/apptainer_tmp}" &&
 mkdir -p "\$APPTAINER_TMPDIR" &&
 nextflow -C nextflow.config run '$pipeline/main.nf' -work-dir work -ansi-log false &&
@@ -431,6 +445,9 @@ echo "result folder: \$results_dir"
                     <has_archive_member path="repertoire_profiler_[0-9]+/reports/nextflow\.config">
                         <has_text text="meta_name_replacement = &quot;Name&quot;"/>
                         <has_text text="executor.cpus"/>
+                        <!-- memory of the job minus the 2560 MB kept for Nextflow, in MB (GALAXY_MEMORY_MB, or the memory of the computer) -->
+                        <has_line_matching expression="executor\.memory = '[0-9]+ MB'"/>
+                        <has_line_matching expression="process\.resourceLimits = \[cpus: [0-9]+, memory: [0-9]+\.MB\] .*"/>
                     </has_archive_member>
                 </assert_contents>
             </output>
