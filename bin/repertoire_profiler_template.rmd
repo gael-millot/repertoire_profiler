@@ -253,16 +253,16 @@ Number of sequences failing annotation: ```r nb_unigblast```
 Total: ```r nb_igblast + nb_unigblast```
 
 Proportion of success: ```r base::round(nb_igblast / (nb_igblast + nb_unigblast), 2)```
-
-See the igblast_seq.tsv and the failed_igblast_seq.tsv files in the [tsv](./tsv) folder, as well as their [column description](https://github.com/gael-millot/repertoire_profiler?tab=readme-ov-file#output). 
-
 <br>
-
-#### Warning
-
 Number of sequences with more than one value in the v_call, d_call, j_call or c_call column of the igblast_seq.tsv file: ```r nb_ambiguous```
 
-See the [ambiguous_igblast_seq.tsv](./tsv/ambiguous_igblast_seq.tsv) file in the [tsv](./tsv) folder, as well as its [column description](https://github.com/gael-millot/repertoire_profiler?tab=readme-ov-file#output).
+```{r, echo=FALSE, results='asis'}
+if(nb_ambiguous > 0){
+    cat('
+See the ambiguous_igblast_seq.tsv file in the [tsv](./tsv) folder, as well as their [column description](https://github.com/gael-millot/repertoire_profiler?tab=readme-ov-file#output).
+    ')
+}
+```
 
 <br><br>
 
