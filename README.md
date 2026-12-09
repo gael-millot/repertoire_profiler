@@ -890,6 +890,12 @@ Special acknowledgement to:
 <br><br>
 ## WHAT'S NEW IN
 
+#### v26.0
+
+- Bugs fixed.
+- Color imporved in donuts.
+- New .tsv files
+
 #### v25.3
 
 - Bugs fixed.
