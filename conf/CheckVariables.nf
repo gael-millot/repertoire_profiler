@@ -216,17 +216,17 @@ if( ! (align_seq in String) ){
 if( ! (align_abalign_options in String) ){
     error "\n\n========\n\nERROR IN NEXTFLOW EXECUTION\n\nINVALID align_abalign_options PARAMETER IN nextflow.config FILE:\n${align_abalign_options}\nMUST BE A SINGLE CHARACTER STRING\n\n========\n\n"
 }else if( ! (align_abalign_options ==~ /[A-Za-z0-9 ._,=+-]*/) ){ // pasted into the command line of the process: no shell metacharacter
-    error "\n\n========\n\nERROR IN NEXTFLOW EXECUTION\n\nINVALID align_abalign_options PARAMETER IN nextflow.config FILE:\n${align_abalign_options}\nONLY LETTERS, DIGITS, SPACES AND . _ , = + - ARE ALLOWED, SINCE THE OPTIONS ARE PASTED INTO THE COMMAND LINE\n\n========\n\n"
+    error "\n\n========\n\nERROR IN NEXTFLOW EXECUTION\n\nINVALID align_abalign_options PARAMETER IN nextflow.config FILE:\n${align_abalign_options}\nONLY LETTERS, DIGITS, SPACES AND . _ , = + - ARE ALLOWED.\n\n========\n\n"
 }
 if( ! (align_mafft_all_options in String) ){
     error "\n\n========\n\nERROR IN NEXTFLOW EXECUTION\n\nINVALID align_mafft_all_options PARAMETER IN nextflow.config FILE:\n${align_mafft_all_options}\nMUST BE A SINGLE CHARACTER STRING\n\n========\n\n"
 }else if( ! (align_mafft_all_options ==~ /[A-Za-z0-9 ._,=+-]*/) ){ // pasted into the command line of the process: no shell metacharacter
-    error "\n\n========\n\nERROR IN NEXTFLOW EXECUTION\n\nINVALID align_mafft_all_options PARAMETER IN nextflow.config FILE:\n${align_mafft_all_options}\nONLY LETTERS, DIGITS, SPACES AND . _ , = + - ARE ALLOWED, SINCE THE OPTIONS ARE PASTED INTO THE COMMAND LINE\n\n========\n\n"
+    error "\n\n========\n\nERROR IN NEXTFLOW EXECUTION\n\nINVALID align_mafft_all_options PARAMETER IN nextflow.config FILE:\n${align_mafft_all_options}\nONLY LETTERS, DIGITS, SPACES AND . _ , = + - ARE ALLOWED.\n\n========\n\n"
 }
 if( ! (align_mafft_clonal_options in String) ){
     error "\n\n========\n\nERROR IN NEXTFLOW EXECUTION\n\nINVALID align_mafft_clonal_options PARAMETER IN nextflow.config FILE:\n${align_mafft_clonal_options}\nMUST BE A SINGLE CHARACTER STRING\n\n========\n\n"
 }else if( ! (align_mafft_clonal_options ==~ /[A-Za-z0-9 ._,=+-]*/) ){ // pasted into the command line of the process: no shell metacharacter
-    error "\n\n========\n\nERROR IN NEXTFLOW EXECUTION\n\nINVALID align_mafft_clonal_options PARAMETER IN nextflow.config FILE:\n${align_mafft_clonal_options}\nONLY LETTERS, DIGITS, SPACES AND . _ , = + - ARE ALLOWED, SINCE THE OPTIONS ARE PASTED INTO THE COMMAND LINE\n\n========\n\n"
+    error "\n\n========\n\nERROR IN NEXTFLOW EXECUTION\n\nINVALID align_mafft_clonal_options PARAMETER IN nextflow.config FILE:\n${align_mafft_clonal_options}\nONLY LETTERS, DIGITS, SPACES AND . _ , = + - ARE ALLOWED.\n\n========\n\n"
 }
 if( ! (meta_legend in String) ){
     error "\n\n========\n\nERROR IN NEXTFLOW EXECUTION\n\nINVALID meta_legend PARAMETER IN nextflow.config FILE:\n${meta_legend}\nMUST BE A SINGLE CHARACTER STRING\n\n========\n\n"
