@@ -1,0 +1,1778 @@
+<!DOCTYPE html>
+<!--
+    Interactive alignment viewer of repertoire_profiler (published as reports/alignment_viewer.html).
+    Self-contained page: no external library, no internet connection needed, nothing is sent anywhere.
+    The user chooses the alignments folder of the results (or some .fasta and .gff files) and the page displays
+    any alignment, with color schemes, the FWR/CDR and V/D/J/C annotations of the .gff files,
+    the differences with a chosen sequence and an export of the whole alignment as PNG or SVG.
+    Annotation files are paired with an alignment <name>.fasta by name, in the same folder:
+    fwr_cdr_<name>_biojs.gff and vdjc_<name>_biojs.gff (coordinates in the aligned sequence),
+    or fwr_cdr_<name>_jalview.gff and vdjc_<name>_jalview.gff (coordinates in the ungapped sequence) when the _biojs.gff files are absent.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alignment viewer - repertoire_profiler</title>
+<style>
+:root{
+    --blue: #1a73e8;
+    --border: #d5d9df;
+    --panel: #f5f6f8;
+    --names-w: 160px;
+    --top-h: 23px;
+}
+*{ box-sizing: border-box; }
+html, body{ height: 100%; }
+body{
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 13px;
+    color: #202124;
+    background: #ffffff;
+}
+body.busy, body.busy *{ cursor: progress !important; }
+header{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+}
+header h1{
+    margin: 0 6px 0 0;
+    font-size: 17px;
+    color: var(--blue);
+    white-space: nowrap;
+}
+.btn{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 10px;
+    border: 1px solid var(--blue);
+    border-radius: 4px;
+    background: #ffffff;
+    color: var(--blue);
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    user-select: none;
+}
+.btn:hover{ background: #e8f0fe; }
+.btn:disabled{ border-color: #c4c7c5; color: #9aa0a6; background: #f1f3f4; cursor: default; }
+.btn.small{ padding: 0 7px; min-width: 24px; }
+.btn input[type=file]{ display: none; }
+select, input[type=number]{ font: inherit; padding: 2px 4px; }
+#align_select{ min-width: 260px; max-width: 48vw; }
+#ref_select{ max-width: 240px; }
+#wrap_input{ width: 64px; }
+#toolbar{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 22px;
+    padding: 6px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+}
+.group{ display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.group .title{ font-weight: bold; color: #3c4043; }
+label.off{ color: #9aa0a6; }
+#legend{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 22px;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--border);
+}
+#legend:empty{ display: none; }
+.chip{ display: inline-flex; align-items: center; gap: 3px; margin-right: 4px; cursor: pointer; }
+.chip input[type=color]{ width: 24px; height: 18px; padding: 0; border: 1px solid #9aa0a6; background: none; cursor: pointer; }
+#view{
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--names-w) minmax(0, 1fr);
+    grid-template-rows: var(--top-h) minmax(0, 1fr);
+    user-select: none;
+}
+#corner_wrap, #top_wrap, #name_wrap, #seq_wrap{ position: relative; overflow: hidden; }
+#corner_wrap, #top_wrap{ border-bottom: 1px solid var(--border); }
+#corner_wrap, #name_wrap{ border-right: 1px solid var(--border); }
+canvas{ display: block; }
+#seq_scroll{ position: absolute; inset: 0; overflow: auto; }
+#seq_spacer{ width: 1px; height: 1px; }
+#seq_canvas{ position: absolute; left: 0; top: 0; pointer-events: none; }
+#help{
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    overflow: auto;
+    padding: 18px 28px;
+    background: #ffffff;
+    line-height: 1.5;
+}
+#help[hidden]{ display: none; }
+#help h2{ margin-top: 0; font-size: 17px; color: var(--blue); }
+#help li{ margin-bottom: 4px; }
+#status{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
+    min-height: 24px;
+    padding: 4px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+    font-size: 12px;
+}
+#status .warn{ color: #b06000; }
+#status .error{ color: #c5221f; font-weight: bold; }
+#status .ok{ color: #188038; }
+#tooltip{
+    position: fixed;
+    z-index: 20;
+    display: none;
+    max-width: 460px;
+    padding: 6px 8px;
+    border-radius: 4px;
+    background: rgba(32, 33, 36, 0.92);
+    color: #ffffff;
+    font-size: 12px;
+    line-height: 1.45;
+    pointer-events: none;
+    word-break: break-word;
+}
+</style>
+</head>
+<body>
+<header>
+    <h1>Alignment viewer</h1>
+    <label class="btn" title="Choose the alignments folder of the repertoire_profiler results">Choose the alignments folder<input type="file" id="dir_input" webkitdirectory multiple></label>
+    <label class="btn" title="Choose one or several aligned .fasta files, with their .gff annotation files">Choose files<input type="file" id="file_input" multiple accept=".fasta,.fas,.fa,.fna,.faa,.aln,.gff,.gff3"></label>
+    <span class="group"><label class="title" for="align_select">Alignment</label><select id="align_select" disabled><option>no file chosen</option></select></span>
+    <button type="button" class="btn" id="help_btn" title="Show or hide the help">Help</button>
+</header>
+<div id="toolbar">
+    <span class="group"><label class="title" for="type_select">Sequences</label>
+        <select id="type_select">
+            <option value="auto">auto</option>
+            <option value="nuc">nucleotides</option>
+            <option value="aa">amino acids</option>
+        </select>
+    </span>
+    <span class="group"><label class="title" for="scheme_select">Colors</label><select id="scheme_select"></select></span>
+    <span class="group"><span class="title">Zoom</span>
+        <button type="button" class="btn small" id="zoom_out" title="Zoom out">&minus;</button>
+        <input type="range" id="zoom_range" min="1" max="30" value="12" title="Width of a residue (pixels)">
+        <button type="button" class="btn small" id="zoom_in" title="Zoom in">+</button>
+    </span>
+    <span class="group"><span class="title">Annotation</span>
+        <label><input type="checkbox" id="show_fwr_cdr"> FWR/CDR</label>
+        <label><input type="checkbox" id="show_vdjc"> V/D/J/C</label>
+    </span>
+    <span class="group"><span class="title">Differences</span>
+        <label><input type="checkbox" id="diff_check"> with</label>
+        <select id="ref_select" disabled title="Reference sequence (or click a sequence name)"></select>
+    </span>
+    <span class="group"><span class="title">Export</span>
+        <label title="Number of columns per block in the exported image (0: all the columns in a single block)">wrap every <input type="number" id="wrap_input" min="0" step="10" value="0"> columns</label>
+        <label title="Size factor of the PNG image">PNG scale <select id="scale_select"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
+        <button type="button" class="btn" id="png_btn" disabled title="Download the whole alignment as a PNG image">PNG</button>
+        <button type="button" class="btn" id="svg_btn" disabled title="Download the whole alignment as a SVG image">SVG</button>
+    </span>
+</div>
+<div id="legend"></div>
+<div id="view">
+    <div id="corner_wrap"><canvas id="corner_canvas"></canvas></div>
+    <div id="top_wrap"><canvas id="top_canvas"></canvas></div>
+    <div id="name_wrap"><canvas id="name_canvas"></canvas></div>
+    <div id="seq_wrap">
+        <div id="seq_scroll"><div id="seq_spacer"></div></div>
+        <canvas id="seq_canvas"></canvas>
+    </div>
+    <div id="help">
+        <h2>Interactive alignment viewer</h2>
+        <p>This page displays the alignments of the <i>alignments</i> folder of the repertoire_profiler results. The files are read by your browser, on your computer: nothing is sent anywhere and no internet connection is needed.</p>
+        <ol>
+            <li>Click <b>Choose the alignments folder</b> and select the <i>alignments</i> folder of the results. Your browser may ask you to confirm the "upload": the files stay on your computer.<br>
+                Alternatively, click <b>Choose files</b> and select one or several aligned <i>.fasta</i> files, with their <i>.gff</i> files to display the annotations.</li>
+            <li>Select the alignment to display in the <b>Alignment</b> list. The annotations available for each alignment are indicated between brackets.</li>
+            <li>Change the <b>Colors</b> of the residues, tick <b>FWR/CDR</b> or <b>V/D/J/C</b> to display the regions of each sequence under its residues (click a colored square above the alignment to change the color of a region), tick <b>Differences</b> to display only the residues that differ from the chosen sequence (identical residues are replaced by &middot;), and export the whole alignment as a <b>PNG</b> or <b>SVG</b> image.</li>
+        </ol>
+        <p>Annotation files are paired with the alignment <i>&lt;name&gt;.fasta</i> by name, in the same folder: <i>fwr_cdr_&lt;name&gt;_biojs.gff</i> and <i>vdjc_&lt;name&gt;_biojs.gff</i> (or the <i>_jalview.gff</i> files if the <i>_biojs.gff</i> files are absent).</p>
+        <p>Hover over a residue to see its position in the sequence and its regions. Click a sequence name to display the differences with this sequence. Scroll with the mouse wheel (hold Shift to scroll horizontally). In the exported images, <b>wrap every</b> splits the alignment into blocks of this number of columns.</p>
+        <p>Click <b>Help</b> to show or hide this text.</p>
+    </div>
+</div>
+<div id="status"></div>
+<div id="tooltip"></div>
+<script>
+(function(){
+"use strict";
+
+//////// constants
+
+const FASTA_RE = /\.(fasta|fas|fa|fna|faa|aln|mfa)$/i;
+const GFF_NAME_RE = /^(fwr_cdr|vdjc)_(.+)_(biojs|jalview)\.gff3?$/i;
+const KINDS = [
+    {key: "fwr_cdr", label: "FWR/CDR"},
+    {key: "vdjc", label: "V/D/J/C"}
+];
+const MONO = "\"DejaVu Sans Mono\", Menlo, Consolas, \"Courier New\", monospace";
+const MONO_SVG = "DejaVu Sans Mono, Menlo, Consolas, Courier New, monospace";
+const SANS = "Arial, Helvetica, sans-serif";
+const TEXT = "#202124";
+const MUTED = "#9aa0a6";
+const RULER_COLOR = "#5f6368";
+const RULER_LIGHT = "#bdc1c6";
+const REF_BG = "#fff1b8";
+const SAME_CHAR = String.fromCharCode(0xb7); // middle dot: residue identical to the reference sequence
+const ELLIPSIS = String.fromCharCode(0x2026);
+const BOM_RE = new RegExp("^" + String.fromCharCode(0xfeff));
+const RULER_H = 22;
+const MAX_ZOOM = 30;
+const MAX_PNG_SIDE = 32000; // canvas size limits of the browsers
+const MAX_PNG_AREA = 250000000;
+const FALLBACK_COLORS = ["#ffb6c1", "#90ee90", "#ffc878", "#0395c5", "#f17cf1", "#02e6e6", "#d1d104", "#b39ddb", "#ffab91", "#80cbc4"];
+const UP = new Uint8Array(128); // upper case of the ASCII codes
+for(let i = 0; i < 128; i++){
+    UP[i] = (i >= 97 && i <= 122) ? i - 32 : i;
+}
+
+//////// color schemes
+
+function letters(def){
+    // {"ILV": "#color"} -> {I: "#color", L: "#color", V: "#color"}
+    const out = {};
+    for(const k of Object.keys(def)){
+        for(const ch of k){
+            out[ch] = def[k];
+        }
+    }
+    return out;
+}
+
+function hydrophobicity(){
+    // Kyte-Doolittle scale, from blue (hydrophilic) to red (hydrophobic), lightened for the readability of the letters
+    const kd = {I: 4.5, V: 4.2, L: 3.8, F: 2.8, C: 2.5, M: 1.9, A: 1.8, G: -0.4, T: -0.7, S: -0.8, W: -0.9, Y: -1.3, P: -1.6, H: -3.2, E: -3.5, Q: -3.5, D: -3.5, N: -3.5, K: -3.9, R: -4.5};
+    const out = {};
+    for(const aa of Object.keys(kd)){
+        const t = (kd[aa] + 4.5) / 9;
+        out[aa] = rgbToHex([255 * t, 0, 255 * (1 - t)].map(v => v + (255 - v) * 0.4));
+    }
+    return out;
+}
+
+const SCHEMES = [
+    {id: "nuc", label: "Nucleotides", type: "nuc", map: {A: "#7ed97e", C: "#80b3f7", G: "#f8cc6c", T: "#f69191", U: "#f69191", N: "#d9d9d9"}},
+    {id: "purpyr", label: "Purines / pyrimidines", type: "nuc", map: letters({AGR: "#f3a7ea", CTUY: "#8edfdf"})},
+    {id: "zappo", label: "Zappo (physico-chemical)", type: "aa", map: letters({ILVAM: "#ffafaf", FWY: "#ffc800", KRH: "#6464ff", DE: "#ff0000", STNQ: "#00ff00", PG: "#ff00ff", C: "#ffff00"})},
+    {id: "taylor", label: "Taylor", type: "aa", map: {A: "#ccff00", R: "#0000ff", N: "#cc00ff", D: "#ff0000", C: "#ffff00", Q: "#ff00cc", E: "#ff0066", G: "#ff9900", H: "#0066ff", I: "#66ff00", L: "#33ff00", K: "#6600ff", M: "#00ff00", F: "#00ff66", P: "#ffcc00", S: "#ff3300", T: "#ff6600", W: "#00ccff", Y: "#00ffcc", V: "#99ff00"}},
+    {id: "hydro", label: "Hydrophobicity", type: "aa", map: hydrophobicity()},
+    {id: "identity", label: "Percent identity", type: "any", map: {}},
+    {id: "none", label: "No color", type: "any", map: {}}
+];
+
+//////// page elements and state
+
+const $ = id => document.getElementById(id);
+const el = {
+    dir: $("dir_input"), files: $("file_input"), align: $("align_select"), help_btn: $("help_btn"),
+    type: $("type_select"), scheme: $("scheme_select"),
+    zoom: $("zoom_range"), zoom_in: $("zoom_in"), zoom_out: $("zoom_out"),
+    diff: $("diff_check"), ref: $("ref_select"),
+    wrap: $("wrap_input"), scale: $("scale_select"), png: $("png_btn"), svg: $("svg_btn"),
+    legend: $("legend"), view: $("view"), help: $("help"), status: $("status"), tip: $("tooltip"),
+    corner: $("corner_canvas"), top: $("top_canvas"), names: $("name_canvas"),
+    name_wrap: $("name_wrap"), top_wrap: $("top_wrap"),
+    scroll: $("seq_scroll"), spacer: $("seq_spacer"), seq: $("seq_canvas"),
+    boxes: {fwr_cdr: $("show_fwr_cdr"), vdjc: $("show_vdjc")}
+};
+const state = {
+    fastas: [], // alignment files chosen by the user
+    cur: null, // alignment displayed
+    L: null, // current layout (sizes in pixels)
+    table: null, // residue colors of the current scheme
+    identity: false, // percent identity scheme
+    diff_on: false, // differences with the reference sequence
+    ref: 0, // index of the reference sequence
+    names_w: 160, // width of the sequence name column
+    load_token: 0,
+    draw_queued: false,
+    busy: false,
+    user_colors: {fwr_cdr: {}, vdjc: {}} // annotation colors changed by the user
+};
+const measure_ctx = document.createElement("canvas").getContext("2d");
+const name_cache = new Map();
+let fast_canvas = null;
+let cell_char = "";
+let cell_fg = TEXT;
+
+//////// small tools
+
+function isGap(code){
+    return code === 45 || code === 46; // - and .
+}
+
+function up(code){
+    return code < 128 ? UP[code] : code;
+}
+
+function sameAsRef(code, ref_code){
+    return ! isGap(code) && up(code) === up(ref_code);
+}
+
+function hexToRgb(hex){
+    const v = parseInt(hex.slice(1), 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+
+function rgbToHex(rgb){
+    return "#" + rgb.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+}
+
+function textColor(hex){
+    // black or white letters, according to the luminance of the background
+    const c = hexToRgb(hex);
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] < 140 ? "#ffffff" : TEXT;
+}
+
+function rgba32(hex){
+    // color as written in the Uint32Array view of an ImageData (little-endian: ABGR)
+    const c = hexToRgb(hex);
+    return ((255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0;
+}
+
+function normColor(s){
+    // "#RRGGBB", "RRGGBB", "#RGB" -> "#rrggbb", null otherwise
+    if( ! s){
+        return null;
+    }
+    const h = String(s).trim().replace(/^#/, "");
+    if(/^[0-9a-f]{6}$/i.test(h)){
+        return "#" + h.toLowerCase();
+    }
+    if(/^[0-9a-f]{3}$/i.test(h)){
+        return ("#" + h[0] + h[0] + h[1] + h[1] + h[2] + h[2]).toLowerCase();
+    }
+    return null;
+}
+
+function esc(s){
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function r2(v){
+    return Math.round(v * 100) / 100;
+}
+
+function baseline(h, fs){
+    // y of the text baseline to center a text of font size fs in a box of height h
+    return Math.round(h / 2 + fs * 0.36);
+}
+
+function kindLabel(key){
+    return KINDS.find(k => k.key === key).label;
+}
+
+//////// parsing
+
+function parseFasta(text){
+    const seqs = [];
+    let name = null;
+    let chunks = [];
+    for(const line of text.replace(BOM_RE, "").split(/\r?\n/)){
+        if(line.charAt(0) === ">"){
+            if(name !== null){
+                seqs.push({name: name, seq: chunks.join("")});
+            }
+            name = line.slice(1).trim();
+            chunks = [];
+        }else if(name !== null){
+            const s = line.replace(/\s+/g, "");
+            if(s !== ""){
+                chunks.push(s);
+            }
+        }
+    }
+    if(name !== null){
+        seqs.push({name: name, seq: chunks.join("")});
+    }
+    return seqs;
+}
+
+function parseAttributes(s){
+    // GFF3 column 9: key=value;key=value
+    const out = {};
+    if( ! s || s === "."){
+        return out;
+    }
+    for(const part of s.split(";")){
+        const eq = part.indexOf("=");
+        if(eq > 0){
+            let v = part.slice(eq + 1).trim();
+            try{
+                v = decodeURIComponent(v);
+            }catch(err){
+                // raw value kept
+            }
+            out[part.slice(0, eq).trim()] = v;
+        }
+    }
+    return out;
+}
+
+function parseGff(text){
+    // biojs GFF3 (coordinates in the aligned sequence, Name and Color attributes)
+    // or Jalview features file (color lines, a "GFF" line, then GFF lines with coordinates in the ungapped sequence)
+    text = text.replace(BOM_RE, "");
+    const lines = text.split(/\r?\n/);
+    const jalview = ! /^##gff-version/m.test(text) && lines.some(l => l.trim() === "GFF");
+    const colors = {};
+    const features = [];
+    let skipped = 0;
+    let in_body = ! jalview;
+    for(const raw of lines){
+        const line = raw.replace(/\s+$/, "");
+        if(line === ""){
+            continue;
+        }
+        if( ! in_body){
+            if(line.trim() === "GFF"){
+                in_body = true;
+            }else{
+                const p = line.split("\t");
+                const col = p.length >= 2 ? normColor(p[1]) : null;
+                if(col !== null){
+                    colors[p[0]] = col;
+                }
+            }
+            continue;
+        }
+        if(line.startsWith("##FASTA")){
+            break; // sequences at the end of a GFF3 file
+        }
+        if(line.charAt(0) === "#"){
+            continue;
+        }
+        const p = line.split("\t");
+        const start = p.length >= 5 ? Number(p[3]) : NaN;
+        const end = p.length >= 5 ? Number(p[4]) : NaN;
+        if( ! Number.isInteger(start) || ! Number.isInteger(end) || start < 1 || end < 1){
+            skipped++;
+            continue;
+        }
+        const attr = parseAttributes(p.length >= 9 ? p[8] : "");
+        features.push({seqid: p[0], name: attr.Name || p[2], start: Math.min(start, end), end: Math.max(start, end), color: normColor(attr.Color)});
+    }
+    return {jalview: jalview, colors: colors, features: features, skipped: skipped};
+}
+
+function detectType(seqs){
+    // nucleotides if at least 90% of the residues are A, C, G, T, U or N
+    let nuc = 0;
+    let tot = 0;
+    for(const s of seqs){
+        const seq = s.seq;
+        for(let i = 0; i < seq.length; i++){
+            const code = up(seq.charCodeAt(i));
+            if(isGap(code)){
+                continue;
+            }
+            tot++;
+            if(code === 65 || code === 67 || code === 71 || code === 84 || code === 85 || code === 78){
+                nuc++;
+            }
+        }
+        if(tot > 200000){
+            break;
+        }
+    }
+    return tot === 0 || nuc / tot >= 0.9 ? "nuc" : "aa";
+}
+
+//////// file choice
+
+function entryOf(file){
+    const path = file.webkitRelativePath || file.name;
+    const cut = path.lastIndexOf("/");
+    return {file: file, path: path, dir: cut >= 0 ? path.slice(0, cut) : "", name: file.name};
+}
+
+function onChoose(list){
+    if( ! list || list.length === 0){
+        return;
+    }
+    const all = Array.from(list).map(entryOf);
+    let fastas = all.filter(e => FASTA_RE.test(e.name));
+    const in_alignments = fastas.filter(e => /(^|\/)alignments(\/|$)/.test(e.dir));
+    if(in_alignments.length > 0){
+        fastas = in_alignments; // results folder chosen: only the alignments are listed
+    }
+    const gffs = [];
+    for(const e of all){
+        const m = e.name.match(GFF_NAME_RE);
+        if(m){
+            e.kind = m[1].toLowerCase();
+            e.base = m[2];
+            e.format = m[3].toLowerCase();
+            gffs.push(e);
+        }
+    }
+    for(const fa of fastas){
+        fa.base = fa.name.replace(FASTA_RE, "");
+        fa.gff = {};
+        for(const g of gffs){
+            if(g.dir === fa.dir && g.base === fa.base){
+                const prev = fa.gff[g.kind];
+                if( ! prev || (prev.format === "jalview" && g.format === "biojs")){
+                    fa.gff[g.kind] = g;
+                }
+            }
+        }
+    }
+    fastas.sort((a, b) => a.path.localeCompare(b.path, undefined, {numeric: true}));
+    state.fastas = fastas;
+    fillAlignSelect();
+    if(fastas.length === 0){
+        setStatus([{cls: "error", text: "No alignment file (.fasta) among the " + all.length + " chosen files. Choose the alignments folder of the results, or .fasta files."}]);
+        return;
+    }
+    let idx = 0;
+    if(state.cur !== null){
+        const same = fastas.findIndex(f => f.path === state.cur.entry.path);
+        if(same >= 0){
+            idx = same;
+        }
+    }
+    el.align.value = String(idx);
+    loadAlignment(fastas[idx]);
+}
+
+function fillAlignSelect(){
+    const sel = el.align;
+    sel.textContent = "";
+    if(state.fastas.length === 0){
+        sel.appendChild(new Option("no alignment file", ""));
+        sel.disabled = true;
+        return;
+    }
+    let group = null;
+    let group_dir = null;
+    state.fastas.forEach((f, i) => {
+        if(group === null || f.dir !== group_dir){
+            group_dir = f.dir;
+            group = document.createElement("optgroup");
+            group.label = f.dir === "" ? "chosen files" : f.dir;
+            sel.appendChild(group);
+        }
+        const tags = KINDS.filter(k => f.gff[k.key]).map(k => k.label);
+        group.appendChild(new Option(f.name + (tags.length > 0 ? "  [" + tags.join(", ") + "]" : ""), String(i)));
+    });
+    sel.disabled = false;
+}
+
+async function loadAlignment(entry){
+    const token = ++state.load_token;
+    setStatus([{text: "Reading " + entry.path + " ..."}]);
+    try{
+        const text = await entry.file.text();
+        const gff_texts = {};
+        for(const k of KINDS){
+            const g = entry.gff[k.key];
+            if(g){
+                gff_texts[k.key] = {entry: g, text: await g.file.text()};
+            }
+        }
+        if(token !== state.load_token){
+            return; // another alignment was chosen meanwhile
+        }
+        showAlignment(buildAlignment(entry, text, gff_texts));
+    }catch(err){
+        if(token === state.load_token){
+            setStatus([{cls: "error", text: "Cannot display " + entry.path + ": " + err.message}]);
+        }
+    }
+}
+
+function buildAlignment(entry, text, gff_texts){
+    const seqs = parseFasta(text);
+    if(seqs.length === 0){
+        throw new Error("no sequence found. The file must be in fasta format");
+    }
+    const warnings = [];
+    let ncol = 0;
+    for(const s of seqs){
+        ncol = Math.max(ncol, s.seq.length);
+    }
+    if(ncol === 0){
+        throw new Error("all the sequences are empty");
+    }
+    let padded = 0;
+    for(const s of seqs){
+        if(s.seq.length < ncol){
+            s.seq += "-".repeat(ncol - s.seq.length);
+            padded++;
+        }
+    }
+    if(padded > 0){
+        warnings.push(padded + " sequence(s) shorter than the others, completed with gaps at the end: check that the file is an alignment");
+    }
+    const cur = {entry: entry, seqs: seqs, nrow: seqs.length, ncol: ncol, type: detectType(seqs), feats: {}, warnings: warnings, res_cols: new Map(), cons: null};
+    const by_name = new Map();
+    const by_word = new Map();
+    seqs.forEach((s, i) => {
+        if( ! by_name.has(s.name)){
+            by_name.set(s.name, i);
+        }
+        const w = s.name.split(/\s+/)[0];
+        if( ! by_word.has(w)){
+            by_word.set(w, i);
+        }
+    });
+    for(const k of KINDS){
+        const g = gff_texts[k.key];
+        if( ! g){
+            continue;
+        }
+        const parsed = parseGff(g.text);
+        const rows = [];
+        for(let i = 0; i < cur.nrow; i++){
+            rows.push([]);
+        }
+        const order = [];
+        const colors = {};
+        let absent = 0;
+        let first_absent = "";
+        let outside = 0;
+        let clipped = 0;
+        let n = 0;
+        for(const f of parsed.features){
+            let r = by_name.get(f.seqid);
+            if(r === undefined){
+                r = by_word.get(f.seqid);
+            }
+            if(r === undefined){
+                if(absent === 0){
+                    first_absent = f.seqid;
+                }
+                absent++;
+                continue;
+            }
+            let c0;
+            let c1;
+            if(parsed.jalview){
+                const cols = residueColumns(cur, r);
+                if(f.start > cols.length){
+                    outside++;
+                    continue;
+                }
+                if(f.end > cols.length){
+                    clipped++;
+                }
+                c0 = cols[f.start - 1];
+                c1 = cols[Math.min(f.end, cols.length) - 1];
+            }else{
+                if(f.start > ncol){
+                    outside++;
+                    continue;
+                }
+                if(f.end > ncol){
+                    clipped++;
+                }
+                c0 = f.start - 1;
+                c1 = Math.min(f.end, ncol) - 1;
+            }
+            rows[r].push({name: f.name, c0: c0, c1: c1});
+            n++;
+            if( ! Object.prototype.hasOwnProperty.call(colors, f.name)){
+                order.push(f.name);
+                colors[f.name] = f.color || parsed.colors[f.name] || FALLBACK_COLORS[(order.length - 1) % FALLBACK_COLORS.length];
+            }
+        }
+        for(const list of rows){
+            list.sort((a, b) => a.c0 - b.c0);
+        }
+        cur.feats[k.key] = {rows: rows, order: order, colors: colors, file: g.entry.name, n: n};
+        if(absent > 0){
+            warnings.push(g.entry.name + ": " + absent + " line(s) about sequences absent from the alignment (e.g., " + first_absent + ")");
+        }
+        if(outside > 0){
+            warnings.push(g.entry.name + ": " + outside + " region(s) beyond the end of the sequence, not displayed");
+        }
+        if(clipped > 0){
+            warnings.push(g.entry.name + ": " + clipped + " region(s) cut at the end of the sequence");
+        }
+        if(parsed.skipped > 0){
+            warnings.push(g.entry.name + ": " + parsed.skipped + " line(s) without coordinates, not displayed");
+        }
+    }
+    return cur;
+}
+
+function residueColumns(cur, r){
+    // alignment columns (0-based) of the residues of sequence r
+    let cols = cur.res_cols.get(r);
+    if( ! cols){
+        cols = [];
+        const seq = cur.seqs[r].seq;
+        for(let c = 0; c < seq.length; c++){
+            if( ! isGap(seq.charCodeAt(c))){
+                cols.push(c);
+            }
+        }
+        cur.res_cols.set(r, cols);
+    }
+    return cols;
+}
+
+function showAlignment(cur){
+    const prev_ref = state.cur !== null ? state.cur.seqs[state.ref].name : null;
+    state.cur = cur;
+    state.ref = 0;
+    if(prev_ref !== null){
+        const i = cur.seqs.findIndex(s => s.name === prev_ref);
+        if(i >= 0){
+            state.ref = i;
+        }
+    }
+    fillRefSelect();
+    updateKindBoxes();
+    updateSchemes();
+    computeNamesWidth();
+    name_cache.clear();
+    el.help.hidden = true;
+    el.png.disabled = false;
+    el.svg.disabled = false;
+    el.scroll.scrollLeft = 0;
+    el.scroll.scrollTop = 0;
+    relayout("");
+    updateStatus();
+}
+
+function fillRefSelect(){
+    const frag = document.createDocumentFragment();
+    state.cur.seqs.forEach((s, i) => frag.appendChild(new Option(s.name, String(i))));
+    el.ref.textContent = "";
+    el.ref.appendChild(frag);
+    el.ref.value = String(state.ref);
+    el.ref.disabled = false;
+}
+
+//////// display settings
+
+function effectiveType(){
+    if(el.type.value !== "auto"){
+        return el.type.value;
+    }
+    return state.cur !== null ? state.cur.type : "nuc";
+}
+
+function updateSchemes(){
+    el.type.options[0].textContent = state.cur !== null ? "auto (" + (state.cur.type === "nuc" ? "nucleotides" : "amino acids") + ")" : "auto";
+    const type = effectiveType();
+    const prev = el.scheme.value;
+    el.scheme.textContent = "";
+    for(const s of SCHEMES){
+        if(s.type === type || s.type === "any"){
+            el.scheme.appendChild(new Option(s.label, s.id));
+        }
+    }
+    const kept = SCHEMES.some(s => s.id === prev && (s.type === type || s.type === "any"));
+    el.scheme.value = kept ? prev : (type === "nuc" ? "nuc" : "zappo");
+    if(state.cur !== null){
+        state.cur.cons = null; // the consensus depends on the sequence type
+    }
+    applyScheme();
+}
+
+function applyScheme(){
+    const scheme = SCHEMES.find(s => s.id === el.scheme.value) || SCHEMES[0];
+    state.table = buildTable(scheme);
+    state.identity = scheme.id === "identity";
+    if(state.identity && state.cur !== null){
+        ensureIdentity(state.cur);
+    }
+}
+
+function buildTable(scheme){
+    const t = {bg: new Array(128).fill(null), fg: new Array(128).fill(TEXT), bg32: new Uint32Array(128)};
+    for(const k of Object.keys(scheme.map)){
+        const col = normColor(scheme.map[k]);
+        for(const ch of [k.toUpperCase(), k.toLowerCase()]){
+            const code = ch.charCodeAt(0);
+            if(code < 128){
+                t.bg[code] = col;
+                t.fg[code] = textColor(col);
+                t.bg32[code] = rgba32(col);
+            }
+        }
+    }
+    t.fg[45] = MUTED;
+    t.fg[46] = MUTED;
+    return t;
+}
+
+function ensureIdentity(cur){
+    // consensus residue of each column and its frequency (percent identity scheme)
+    if(cur.cons !== null){
+        return;
+    }
+    const unknown = effectiveType() === "nuc" ? 78 : 88; // N or X
+    cur.cons = new Uint8Array(cur.ncol);
+    cur.id_bg = new Array(cur.ncol).fill(null);
+    cur.id_fg = new Array(cur.ncol).fill(null);
+    cur.id_bg32 = new Uint32Array(cur.ncol);
+    const counts = new Uint32Array(128);
+    for(let c = 0; c < cur.ncol; c++){
+        counts.fill(0);
+        for(let r = 0; r < cur.nrow; r++){
+            const code = cur.seqs[r].seq.charCodeAt(c);
+            if(code < 128 && ! isGap(code)){
+                counts[UP[code]]++;
+            }
+        }
+        counts[unknown] = 0;
+        let best = 0;
+        let best_n = 0;
+        for(let k = 0; k < 128; k++){
+            if(counts[k] > best_n){
+                best = k;
+                best_n = counts[k];
+            }
+        }
+        cur.cons[c] = best;
+        const frac = best_n / cur.nrow;
+        const col = frac > 0.8 ? "#6464ff" : frac > 0.6 ? "#9999ff" : frac > 0.4 ? "#ccccff" : null;
+        if(col !== null){
+            cur.id_bg[c] = col;
+            cur.id_fg[c] = textColor(col);
+            cur.id_bg32[c] = rgba32(col);
+        }
+    }
+}
+
+function updateKindBoxes(){
+    for(const k of KINDS){
+        const box = el.boxes[k.key];
+        const F = state.cur !== null ? state.cur.feats[k.key] : null;
+        box.disabled = ! F;
+        box.parentElement.classList.toggle("off", ! F);
+        box.parentElement.title = F ? F.file : "No " + k.key + "_" + (state.cur !== null ? state.cur.entry.base : "<name>") + "_biojs.gff file chosen with this alignment";
+    }
+}
+
+function activeKinds(){
+    const cur = state.cur;
+    return KINDS.map(k => k.key).filter(key => el.boxes[key].checked && cur !== null && cur.feats[key]);
+}
+
+function computeNamesWidth(){
+    measure_ctx.font = "bold 12px " + SANS;
+    let w = 60;
+    for(const s of state.cur.seqs){
+        w = Math.max(w, measure_ctx.measureText(s.name).width);
+        if(w > 320){
+            break;
+        }
+    }
+    state.names_w = Math.min(320, Math.ceil(w + 14));
+}
+
+function layout(){
+    // sizes in pixels: cw residue width, ch residue height, lh height of an annotation lane, rowH height of a sequence row
+    const cw = Number(el.zoom.value);
+    const ch = cw <= 5 ? cw : Math.round(cw * 1.35);
+    const kinds = activeKinds();
+    let lh = 0;
+    if(kinds.length > 0){
+        lh = cw <= 5 ? Math.max(1, Math.round(cw * 0.8)) : Math.max(4, Math.round(ch * 0.75));
+    }
+    const gap = kinds.length > 0 && cw > 5 ? 2 : 0;
+    return {
+        cw: cw,
+        ch: ch,
+        lh: lh,
+        gap: gap,
+        kinds: kinds,
+        rowH: ch + kinds.length * lh + gap,
+        letters: cw >= 7,
+        fast: cw <= 4,
+        font: Math.max(6, Math.min(Math.round(ch * 0.8), Math.round(cw * 1.35)))
+    };
+}
+
+function topHeight(L){
+    return RULER_H + (state.diff_on ? L.rowH + 4 : 0) + 1; // + 1: bottom border
+}
+
+function relayout(keep){
+    // keep: "center" to keep the residue at the center of the view (zoom), "top" to keep the top row (row height change), "" for none
+    const cur = state.cur;
+    if(cur === null){
+        return;
+    }
+    const sc = el.scroll;
+    const old = state.L;
+    let cx = 0;
+    let cy = 0;
+    if(old !== null && keep === "center"){
+        // center of the visible part of the alignment
+        cx = (sc.scrollLeft + Math.min(sc.clientWidth, cur.ncol * old.cw - sc.scrollLeft) / 2) / old.cw;
+        cy = (sc.scrollTop + Math.min(sc.clientHeight, cur.nrow * old.rowH - sc.scrollTop) / 2) / old.rowH;
+    }else if(old !== null && keep === "top"){
+        cx = sc.scrollLeft;
+        cy = sc.scrollTop / old.rowH;
+    }
+    state.diff_on = el.diff.checked;
+    const L = layout();
+    state.L = L;
+    el.view.style.setProperty("--names-w", state.names_w + "px");
+    el.view.style.setProperty("--top-h", topHeight(L) + "px");
+    el.spacer.style.width = (cur.ncol * L.cw) + "px";
+    el.spacer.style.height = (cur.nrow * L.rowH) + "px";
+    if(old !== null && keep === "center"){
+        sc.scrollLeft = cx * L.cw - sc.clientWidth / 2;
+        sc.scrollTop = cy * L.rowH - sc.clientHeight / 2;
+    }else if(old !== null && keep === "top"){
+        sc.scrollLeft = cx;
+        sc.scrollTop = cy * L.rowH;
+    }
+    renderLegend();
+    requestDraw();
+}
+
+function setZoom(v){
+    el.zoom.value = String(Math.max(1, Math.min(MAX_ZOOM, v)));
+    relayout("center");
+}
+
+//////// painting (shared by the screen and the exported images)
+
+function canvasPainter(ctx){
+    let font = "";
+    function setFont(f){
+        if(f !== font){
+            ctx.font = f;
+            font = f;
+        }
+    }
+    return {
+        rect: function(x, y, w, h, fill){
+            ctx.fillStyle = fill;
+            ctx.fillRect(x, y, w, h);
+        },
+        text: function(s, x, y, size, fill, anchor, bold){
+            setFont((bold ? "bold " : "") + size + "px " + SANS);
+            ctx.fillStyle = fill;
+            ctx.textAlign = anchor || "left";
+            ctx.textBaseline = "alphabetic";
+            ctx.fillText(s, x, y);
+        },
+        glyphs: function(chars, xs, y, size, fill){
+            setFont(size + "px " + MONO);
+            ctx.fillStyle = fill;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "alphabetic";
+            for(let i = 0; i < chars.length; i++){
+                ctx.fillText(chars[i], xs[i], y);
+            }
+        },
+        measure: function(s, size, bold){
+            setFont((bold ? "bold " : "") + size + "px " + SANS);
+            return ctx.measureText(s).width;
+        },
+        fastCells: function(L, r0, r1, y_start, c0, c1, x0){
+            paintCellsFast(ctx, L, r0, r1, y_start, c0, c1, x0);
+        }
+    };
+}
+
+function svgPainter(out){
+    const anchors = {left: "", center: " text-anchor=\"middle\"", right: " text-anchor=\"end\""};
+    return {
+        rect: function(x, y, w, h, fill){
+            out.push("<rect x=\"" + r2(x) + "\" y=\"" + r2(y) + "\" width=\"" + r2(w) + "\" height=\"" + r2(h) + "\" fill=\"" + fill + "\"/>");
+        },
+        text: function(s, x, y, size, fill, anchor, bold){
+            out.push("<text x=\"" + r2(x) + "\" y=\"" + r2(y) + "\" font-family=\"" + SANS + "\" font-size=\"" + size + "\"" + (bold ? " font-weight=\"bold\"" : "") + anchors[anchor || "left"] + " fill=\"" + fill + "\">" + esc(s) + "</text>");
+        },
+        glyphs: function(chars, xs, y, size, fill){
+            // one text element per row and color, each letter at its own x
+            out.push("<text x=\"" + xs.map(v => r2(v)).join(" ") + "\" y=\"" + r2(y) + "\" font-family=\"" + MONO_SVG + "\" font-size=\"" + size + "\" text-anchor=\"middle\" fill=\"" + fill + "\">" + esc(chars.join("")) + "</text>");
+        },
+        measure: function(s, size, bold){
+            measure_ctx.font = (bold ? "bold " : "") + size + "px " + SANS;
+            return measure_ctx.measureText(s).width;
+        },
+        fastCells: null
+    };
+}
+
+function refSeqFor(r){
+    return state.diff_on && r !== state.ref ? state.cur.seqs[state.ref].seq : null;
+}
+
+function cellBg(seq, ref, c){
+    // background color of a residue (null: none)
+    const code = seq.charCodeAt(c);
+    if(ref !== null && sameAsRef(code, ref.charCodeAt(c))){
+        return null;
+    }
+    if(state.identity){
+        return ! isGap(code) && state.cur.cons[c] === up(code) ? state.cur.id_bg[c] : null;
+    }
+    return code < 128 ? state.table.bg[code] : null;
+}
+
+function cellBg32(seq, ref, c){
+    // same as cellBg() for an ImageData (0: none)
+    const code = seq.charCodeAt(c);
+    if(ref !== null && sameAsRef(code, ref.charCodeAt(c))){
+        return 0;
+    }
+    if(state.identity){
+        return ! isGap(code) && state.cur.cons[c] === up(code) ? state.cur.id_bg32[c] : 0;
+    }
+    return code < 128 ? state.table.bg32[code] : 0;
+}
+
+function cellText(seq, ref, c){
+    // letter and letter color of a residue, in cell_char and cell_fg
+    const code = seq.charCodeAt(c);
+    if(ref !== null && sameAsRef(code, ref.charCodeAt(c))){
+        cell_char = SAME_CHAR;
+        cell_fg = MUTED;
+        return;
+    }
+    cell_char = seq.charAt(c);
+    if(state.identity && ! isGap(code) && state.cur.cons[c] === up(code) && state.cur.id_fg[c] !== null){
+        cell_fg = state.cur.id_fg[c];
+        return;
+    }
+    cell_fg = code < 128 ? state.table.fg[code] : TEXT;
+}
+
+function paintRows(P, L, r0, r1, y_start, c0, c1, x0){
+    // rows r0 to r1 (row r0 at y_start) and columns c0 to c1 (column 0 at x0)
+    if(r1 < r0 || c1 < c0){
+        return;
+    }
+    if(L.fast && P.fastCells){
+        P.fastCells(L, r0, r1, y_start, c0, c1, x0);
+    }else{
+        for(let r = r0; r <= r1; r++){
+            paintRowBg(P, L, r, y_start + (r - r0) * L.rowH, c0, c1, x0);
+        }
+    }
+    for(let r = r0; r <= r1; r++){
+        const y = y_start + (r - r0) * L.rowH;
+        if(L.letters){
+            paintRowLetters(P, L, r, y, c0, c1, x0);
+        }
+        if(L.kinds.length > 0){
+            paintRowLanes(P, L, r, y, c0, c1, x0);
+        }
+    }
+}
+
+function paintRowBg(P, L, r, y, c0, c1, x0){
+    const seq = state.cur.seqs[r].seq;
+    const ref = refSeqFor(r);
+    let run_start = c0;
+    let run_color = null;
+    for(let c = c0; c <= c1 + 1; c++){
+        const col = c <= c1 ? cellBg(seq, ref, c) : null;
+        if(col !== run_color){
+            if(run_color !== null){
+                P.rect(x0 + run_start * L.cw, y, (c - run_start) * L.cw, L.ch, run_color);
+            }
+            run_color = col;
+            run_start = c;
+        }
+    }
+}
+
+function paintCellsFast(ctx, L, r0, r1, y_start, c0, c1, x0){
+    // residue backgrounds written pixel by pixel, for the small zoom levels
+    const cur = state.cur;
+    const cw = L.cw;
+    const ch = L.ch;
+    const rowH = L.rowH;
+    const w = (c1 - c0 + 1) * cw;
+    const rows_per_chunk = Math.max(1, Math.floor(4000000 / (w * rowH)));
+    if(fast_canvas === null){
+        fast_canvas = document.createElement("canvas");
+    }
+    const smooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    for(let a = r0; a <= r1; a += rows_per_chunk){
+        const b = Math.min(r1, a + rows_per_chunk - 1);
+        const h = (b - a + 1) * rowH;
+        if(fast_canvas.width < w || fast_canvas.height < h){
+            fast_canvas.width = Math.max(fast_canvas.width, w);
+            fast_canvas.height = Math.max(fast_canvas.height, h);
+        }
+        const fctx = fast_canvas.getContext("2d");
+        const img = fctx.createImageData(w, h);
+        const buf = new Uint32Array(img.data.buffer);
+        for(let r = a; r <= b; r++){
+            const seq = cur.seqs[r].seq;
+            const ref = refSeqFor(r);
+            const yb = (r - a) * rowH;
+            for(let c = c0; c <= c1; c++){
+                const col = cellBg32(seq, ref, c);
+                if(col === 0){
+                    continue;
+                }
+                const xb = (c - c0) * cw;
+                for(let yy = 0; yy < ch; yy++){
+                    const off = (yb + yy) * w + xb;
+                    for(let xx = 0; xx < cw; xx++){
+                        buf[off + xx] = col;
+                    }
+                }
+            }
+        }
+        fctx.putImageData(img, 0, 0);
+        ctx.drawImage(fast_canvas, 0, 0, w, h, x0 + c0 * cw, y_start + (a - r0) * rowH, w, h);
+    }
+    ctx.imageSmoothingEnabled = smooth;
+}
+
+function paintRowLetters(P, L, r, y, c0, c1, x0){
+    const seq = state.cur.seqs[r].seq;
+    const ref = refSeqFor(r);
+    const groups = new Map(); // letter color -> letters
+    for(let c = c0; c <= c1; c++){
+        cellText(seq, ref, c);
+        let g = groups.get(cell_fg);
+        if( ! g){
+            g = {chars: [], xs: []};
+            groups.set(cell_fg, g);
+        }
+        g.chars.push(cell_char);
+        g.xs.push(x0 + c * L.cw + L.cw / 2);
+    }
+    const yb = y + baseline(L.ch, L.font);
+    groups.forEach((g, fg) => P.glyphs(g.chars, g.xs, yb, L.font, fg));
+}
+
+function featureColor(kind, name){
+    return state.user_colors[kind][name] || state.cur.feats[kind].colors[name] || MUTED;
+}
+
+function paintRowLanes(P, L, r, y, c0, c1, x0){
+    // one lane per ticked annotation, under the residues of the sequence
+    let ly = y + L.ch + (L.gap > 0 ? 1 : 0);
+    const inset = L.lh >= 4 ? 1 : 0;
+    for(const kind of L.kinds){
+        for(const f of state.cur.feats[kind].rows[r]){
+            if(f.c1 < c0 || f.c0 > c1){
+                continue;
+            }
+            const a = Math.max(f.c0, c0);
+            const b = Math.min(f.c1, c1);
+            const color = featureColor(kind, f.name);
+            const x = x0 + a * L.cw;
+            const w = (b - a + 1) * L.cw;
+            P.rect(x, ly + inset, w, L.lh - inset, color);
+            if(L.lh >= 9){
+                const fs = L.lh - 3;
+                if(P.measure(f.name, fs, false) + 4 <= w){
+                    P.text(f.name, x + w / 2, ly + inset + baseline(L.lh - inset, fs), fs, textColor(color), "center", false);
+                }
+            }
+        }
+        ly += L.lh;
+    }
+}
+
+function fitName(P, s, max_w, fs, bold){
+    // name shortened with an ellipsis to fit max_w pixels
+    const key = fs + (bold ? "b" : "n") + max_w + "|" + s;
+    let v = name_cache.get(key);
+    if(v !== undefined){
+        return v;
+    }
+    if(P.measure(s, fs, bold) <= max_w){
+        v = s;
+    }else{
+        let lo = 0;
+        let hi = s.length;
+        while(lo < hi){
+            const mid = (lo + hi + 1) >> 1;
+            if(P.measure(s.slice(0, mid) + ELLIPSIS, fs, bold) <= max_w){
+                lo = mid;
+            }else{
+                hi = mid - 1;
+            }
+        }
+        v = s.slice(0, lo) + ELLIPSIS;
+    }
+    if(name_cache.size > 20000){
+        name_cache.clear();
+    }
+    name_cache.set(key, v);
+    return v;
+}
+
+function paintNames(P, L, r0, r1, y_start, x_off, w){
+    const fs = Math.min(12, L.ch - 2);
+    for(let r = r0; r <= r1; r++){
+        const y = y_start + (r - r0) * L.rowH;
+        const is_ref = state.diff_on && r === state.ref;
+        if(is_ref){
+            P.rect(x_off, y, w, L.ch, REF_BG);
+        }
+        if(L.ch >= 7){
+            P.text(fitName(P, state.cur.seqs[r].name, w - 8, fs, is_ref), x_off + 4, y + baseline(L.ch, fs), fs, TEXT, "left", is_ref);
+        }
+    }
+}
+
+function rulerStep(cw){
+    for(const s of [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000]){
+        if(s * cw >= 45){
+            return s;
+        }
+    }
+    return 100000;
+}
+
+function paintRuler(P, L, c0, c1, x0, y){
+    // alignment positions (1-based) of columns c0 to c1
+    if(c1 < c0){
+        return;
+    }
+    const cw = L.cw;
+    const step = rulerStep(cw);
+    const minor = step / 2;
+    P.rect(x0 + c0 * cw, y + RULER_H - 1, (c1 - c0 + 1) * cw, 1, RULER_LIGHT);
+    if(minor * cw >= 8){
+        for(let p = Math.ceil((c0 + 1) / minor) * minor; p <= c1 + 1; p += minor){
+            if(p % step !== 0){
+                P.rect(x0 + (p - 1) * cw + cw / 2 - 0.5, y + RULER_H - 4, 1, 3, RULER_LIGHT);
+            }
+        }
+    }
+    for(let p = Math.ceil((c0 + 1) / step) * step; p <= c1 + 1; p += step){
+        const x = x0 + (p - 1) * cw + cw / 2;
+        P.rect(x - 0.5, y + RULER_H - 7, 1, 6, RULER_COLOR);
+        P.text(String(p), x, y + 11, 10, RULER_COLOR, "center", false);
+    }
+}
+
+//////// screen
+
+function fitCanvas(cv, w, h){
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.max(1, Math.round(w * dpr));
+    const ph = Math.max(1, Math.round(h * dpr));
+    if(cv.width !== pw || cv.height !== ph){
+        cv.width = pw;
+        cv.height = ph;
+    }
+    cv.style.width = w + "px";
+    cv.style.height = h + "px";
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    return ctx;
+}
+
+function requestDraw(){
+    if(state.draw_queued){
+        return;
+    }
+    state.draw_queued = true;
+    requestAnimationFrame(() => {
+        state.draw_queued = false;
+        draw();
+    });
+}
+
+function draw(){
+    const cur = state.cur;
+    const L = state.L;
+    if(cur === null || L === null){
+        return;
+    }
+    const sc = el.scroll;
+    const W = sc.clientWidth;
+    const H = sc.clientHeight;
+    const sx = Math.round(sc.scrollLeft);
+    const sy = Math.round(sc.scrollTop);
+    const c0 = Math.max(0, Math.floor(sx / L.cw));
+    const c1 = Math.min(cur.ncol - 1, Math.floor((sx + W - 1) / L.cw));
+    const r0 = Math.max(0, Math.floor(sy / L.rowH));
+    const r1 = Math.min(cur.nrow - 1, Math.floor((sy + H - 1) / L.rowH));
+    // alignment
+    paintRows(canvasPainter(fitCanvas(el.seq, W, H)), L, r0, r1, r0 * L.rowH - sy, c0, c1, -sx);
+    // sequence names
+    const nw = state.names_w - 1;
+    paintNames(canvasPainter(fitCanvas(el.names, nw, H)), L, r0, r1, r0 * L.rowH - sy, 0, nw);
+    // ruler, and reference sequence pinned under the ruler
+    const th = topHeight(L) - 1;
+    const TP = canvasPainter(fitCanvas(el.top, W, th));
+    const CP = canvasPainter(fitCanvas(el.corner, nw, th));
+    paintRuler(TP, L, c0, c1, -sx, 0);
+    CP.text("position", nw - 6, 14, 10, MUTED, "right", false);
+    if(state.diff_on){
+        paintRows(TP, L, state.ref, state.ref, RULER_H + 2, c0, c1, -sx);
+        paintNames(CP, L, state.ref, state.ref, RULER_H + 2, 0, nw);
+    }
+}
+
+function renderLegend(){
+    el.legend.textContent = "";
+    const cur = state.cur;
+    if(cur === null || state.L === null){
+        return;
+    }
+    for(const kind of state.L.kinds){
+        const F = cur.feats[kind];
+        const group = document.createElement("div");
+        group.className = "group";
+        const title = document.createElement("span");
+        title.className = "title";
+        title.textContent = kindLabel(kind);
+        group.appendChild(title);
+        for(const name of F.order){
+            const chip = document.createElement("label");
+            chip.className = "chip";
+            chip.title = "Change the color of " + name;
+            const input = document.createElement("input");
+            input.type = "color";
+            input.value = featureColor(kind, name);
+            input.addEventListener("input", () => {
+                state.user_colors[kind][name] = input.value;
+                requestDraw();
+            });
+            chip.appendChild(input);
+            chip.appendChild(document.createTextNode(name));
+            group.appendChild(chip);
+        }
+        el.legend.appendChild(group);
+    }
+    if(state.diff_on){
+        const note = document.createElement("div");
+        note.className = "group";
+        note.textContent = SAME_CHAR + " residue identical to the reference sequence " + cur.seqs[state.ref].name;
+        el.legend.appendChild(note);
+    }
+}
+
+function updateStatus(extra){
+    const cur = state.cur;
+    if(cur === null){
+        setStatus([]);
+        return;
+    }
+    const parts = [{text: cur.entry.path + ": " + cur.nrow + " sequences, " + cur.ncol + " columns, " + (effectiveType() === "nuc" ? "nucleotides" : "amino acids")}];
+    for(const k of KINDS){
+        const F = cur.feats[k.key];
+        parts.push({text: k.label + ": " + (F ? F.file + " (" + F.n + " regions)" : "no " + k.key + "_" + cur.entry.base + "_biojs.gff file")});
+    }
+    for(const w of cur.warnings){
+        parts.push({cls: "warn", text: w});
+    }
+    if(extra){
+        parts.push({cls: "ok", text: extra});
+    }
+    setStatus(parts);
+}
+
+function setStatus(parts){
+    el.status.textContent = "";
+    for(const p of parts){
+        const span = document.createElement("span");
+        if(p.cls){
+            span.className = p.cls;
+        }
+        span.textContent = p.text;
+        el.status.appendChild(span);
+    }
+}
+
+//////// tooltip
+
+function tipHtml(r, c){
+    const cur = state.cur;
+    const s = cur.seqs[r];
+    const code = s.seq.charCodeAt(c);
+    let pos = 0;
+    for(let i = 0; i <= c; i++){
+        if( ! isGap(s.seq.charCodeAt(i))){
+            pos++;
+        }
+    }
+    const lines = ["<b>" + esc(s.name) + "</b>", "Alignment position " + (c + 1)];
+    lines.push(isGap(code) ? "Gap" : "Residue " + esc(s.seq.charAt(c)) + ", position " + pos + " in the sequence");
+    if(state.diff_on && r !== state.ref){
+        const rc = cur.seqs[state.ref].seq.charCodeAt(c);
+        lines.push("Reference: " + esc(String.fromCharCode(rc)) + (sameAsRef(code, rc) ? " (identical)" : ""));
+    }
+    for(const k of KINDS){
+        const F = cur.feats[k.key];
+        if(F){
+            const names = F.rows[r].filter(f => f.c0 <= c && c <= f.c1).map(f => f.name);
+            lines.push(k.label + ": " + (names.length > 0 ? esc(names.join(", ")) : "none"));
+        }
+    }
+    return lines.join("<br>");
+}
+
+function showTip(x, y, html){
+    const t = el.tip;
+    t.innerHTML = html;
+    t.style.display = "block";
+    const w = t.offsetWidth;
+    const h = t.offsetHeight;
+    let left = x + 14;
+    let top = y + 16;
+    if(left + w > window.innerWidth - 4){
+        left = x - w - 14;
+    }
+    if(top + h > window.innerHeight - 4){
+        top = y - h - 12;
+    }
+    t.style.left = Math.max(4, left) + "px";
+    t.style.top = Math.max(4, top) + "px";
+}
+
+function hideTip(){
+    el.tip.style.display = "none";
+}
+
+function nameRowAt(e){
+    const cur = state.cur;
+    const L = state.L;
+    if(cur === null || L === null){
+        return -1;
+    }
+    const rect = el.names.getBoundingClientRect();
+    const r = Math.floor((e.clientY - rect.top + Math.round(el.scroll.scrollTop)) / L.rowH);
+    return r >= 0 && r < cur.nrow ? r : -1;
+}
+
+function setReference(r){
+    state.ref = r;
+    el.ref.value = String(r);
+    if( ! el.diff.checked){
+        el.diff.checked = true;
+        relayout("top");
+    }else{
+        renderLegend();
+        requestDraw();
+    }
+}
+
+//////// export of the whole alignment
+
+function legendItems(){
+    const items = [];
+    for(const kind of state.L.kinds){
+        items.push({title: kindLabel(kind)});
+        for(const name of state.cur.feats[kind].order){
+            items.push({name: name, color: featureColor(kind, name)});
+        }
+    }
+    if(state.diff_on){
+        items.push({title: SAME_CHAR + " identical to " + state.cur.seqs[state.ref].name});
+    }
+    return items;
+}
+
+function paintLegend(P, x, y, max_w, dry){
+    // annotation colors under the exported alignment; returns the height used
+    const items = legendItems();
+    if(items.length === 0){
+        return 0;
+    }
+    const line_h = 18;
+    const fs = 11;
+    let cx = x;
+    let cy = y;
+    for(const it of items){
+        const label = it.title || it.name;
+        const w = (it.title ? 0 : 16) + P.measure(label, fs, !! it.title) + 14;
+        if(cx > x && cx + w > x + max_w){
+            cx = x;
+            cy += line_h;
+        }
+        if( ! dry){
+            if(it.title){
+                P.text(label, cx, cy + 13, fs, TEXT, "left", true);
+            }else{
+                P.rect(cx, cy + 4, 12, 10, it.color);
+                P.text(label, cx + 16, cy + 13, fs, TEXT, "left", false);
+            }
+        }
+        cx += w;
+    }
+    return cy - y + line_h;
+}
+
+function exportLayout(P){
+    const cur = state.cur;
+    const L = state.L;
+    const wrap = Math.max(0, Math.floor(Number(el.wrap.value) || 0));
+    const per_block = wrap > 0 ? Math.min(wrap, cur.ncol) : cur.ncol;
+    const X = {L: L, margin: 12, title_h: 24, block_gap: 18, per_block: per_block, n_blocks: Math.ceil(cur.ncol / per_block), names_w: 0};
+    if(L.ch >= 7){
+        const fs = Math.min(12, L.ch - 2);
+        let w = 0;
+        for(const s of cur.seqs){
+            w = Math.max(w, P.measure(s.name, fs, true));
+        }
+        X.names_w = Math.ceil(Math.min(w, 400) + 16);
+    }
+    X.block_h = RULER_H + cur.nrow * L.rowH;
+    X.W = Math.ceil(Math.max(2 * X.margin + X.names_w + per_block * L.cw, 2 * X.margin + P.measure(cur.entry.path, 13, true), 300));
+    X.legend_y = X.margin + X.title_h + X.n_blocks * X.block_h + (X.n_blocks - 1) * X.block_gap + 10;
+    X.H = Math.ceil(X.legend_y + paintLegend(P, X.margin, X.legend_y, X.W - 2 * X.margin, true) + X.margin);
+    return X;
+}
+
+function paintExport(P, X){
+    const cur = state.cur;
+    const L = X.L;
+    P.text(cur.entry.path, X.margin, X.margin + 14, 13, TEXT, "left", true);
+    for(let b = 0; b < X.n_blocks; b++){
+        const ca = b * X.per_block;
+        const cb = Math.min(cur.ncol - 1, ca + X.per_block - 1);
+        const yb = X.margin + X.title_h + b * (X.block_h + X.block_gap);
+        const x0 = X.margin + X.names_w - ca * L.cw;
+        paintRuler(P, L, ca, cb, x0, yb);
+        if(X.names_w > 0){
+            paintNames(P, L, 0, cur.nrow - 1, yb + RULER_H, X.margin, X.names_w - 6);
+        }
+        paintRows(P, L, 0, cur.nrow - 1, yb + RULER_H, ca, cb, x0);
+    }
+    paintLegend(P, X.margin, X.legend_y, X.W - 2 * X.margin, false);
+}
+
+function setBusy(msg){
+    state.busy = msg !== null;
+    el.png.disabled = state.busy || state.cur === null;
+    el.svg.disabled = state.busy || state.cur === null;
+    document.body.classList.toggle("busy", state.busy);
+    if(state.busy){
+        setStatus([{text: msg}]);
+    }
+}
+
+function download(blob, name){
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+        URL.revokeObjectURL(url);
+        a.remove();
+    }, 2000);
+    updateStatus("image downloaded: " + name);
+}
+
+function exportPng(){
+    if(state.cur === null || state.busy){
+        return;
+    }
+    const scale = Number(el.scale.value) || 1;
+    const X = exportLayout(canvasPainter(measure_ctx));
+    const pw = Math.ceil(X.W * scale);
+    const ph = Math.ceil(X.H * scale);
+    if(pw > MAX_PNG_SIDE || ph > MAX_PNG_SIDE || pw * ph > MAX_PNG_AREA){
+        updateStatus();
+        el.status.appendChild(Object.assign(document.createElement("span"), {className: "error", textContent: "The PNG image would be " + pw + " x " + ph + " pixels, too large for the browser. Lower the zoom or the PNG scale, set wrap every to a number of columns (e.g., 100), or export as SVG."}));
+        return;
+    }
+    setBusy("Building the PNG image (" + pw + " x " + ph + " pixels)...");
+    setTimeout(() => {
+        try{
+            const cv = document.createElement("canvas");
+            cv.width = pw;
+            cv.height = ph;
+            const ctx = cv.getContext("2d");
+            ctx.setTransform(scale, 0, 0, scale, 0, 0);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, X.W, X.H);
+            paintExport(canvasPainter(ctx), X);
+            cv.toBlob(blob => {
+                setBusy(null);
+                if( ! blob){
+                    updateStatus();
+                    el.status.appendChild(Object.assign(document.createElement("span"), {className: "error", textContent: "The browser could not create the PNG image. Lower the zoom or the PNG scale, or export as SVG."}));
+                    return;
+                }
+                download(blob, state.cur.entry.base + ".png");
+            }, "image/png");
+        }catch(err){
+            setBusy(null);
+            updateStatus();
+            el.status.appendChild(Object.assign(document.createElement("span"), {className: "error", textContent: "The PNG image could not be created: " + err.message}));
+        }
+    }, 30);
+}
+
+function exportSvg(){
+    if(state.cur === null || state.busy){
+        return;
+    }
+    setBusy("Building the SVG image...");
+    setTimeout(() => {
+        try{
+            const out = [];
+            const P = svgPainter(out);
+            const X = exportLayout(P);
+            out.push("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+            out.push("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + X.W + "\" height=\"" + X.H + "\" viewBox=\"0 0 " + X.W + " " + X.H + "\">");
+            out.push("<rect width=\"" + X.W + "\" height=\"" + X.H + "\" fill=\"#ffffff\"/>");
+            paintExport(P, X);
+            out.push("</svg>");
+            setBusy(null);
+            download(new Blob([out.join("\n")], {type: "image/svg+xml"}), state.cur.entry.base + ".svg");
+        }catch(err){
+            setBusy(null);
+            updateStatus();
+            el.status.appendChild(Object.assign(document.createElement("span"), {className: "error", textContent: "The SVG image could not be created: " + err.message}));
+        }
+    }, 30);
+}
+
+//////// events
+
+function wheelPixels(e, v){
+    return v * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.scroll.clientHeight : 1);
+}
+
+function init(){
+    el.dir.addEventListener("change", () => {
+        onChoose(el.dir.files);
+        el.dir.value = "";
+    });
+    el.files.addEventListener("change", () => {
+        onChoose(el.files.files);
+        el.files.value = "";
+    });
+    el.align.addEventListener("change", () => {
+        const f = state.fastas[Number(el.align.value)];
+        if(f){
+            loadAlignment(f);
+        }
+    });
+    el.help_btn.addEventListener("click", () => {
+        if(state.cur !== null){
+            el.help.hidden = ! el.help.hidden;
+        }
+    });
+    el.type.addEventListener("change", () => {
+        updateSchemes();
+        updateStatus();
+        requestDraw();
+    });
+    el.scheme.addEventListener("change", () => {
+        applyScheme();
+        requestDraw();
+    });
+    el.zoom.addEventListener("input", () => setZoom(Number(el.zoom.value)));
+    el.zoom_in.addEventListener("click", () => setZoom(Number(el.zoom.value) + 1));
+    el.zoom_out.addEventListener("click", () => setZoom(Number(el.zoom.value) - 1));
+    for(const k of KINDS){
+        el.boxes[k.key].addEventListener("change", () => relayout("top"));
+    }
+    el.diff.addEventListener("change", () => relayout("top"));
+    el.ref.addEventListener("change", () => {
+        state.ref = Number(el.ref.value) || 0;
+        renderLegend();
+        requestDraw();
+    });
+    el.png.addEventListener("click", exportPng);
+    el.svg.addEventListener("click", exportSvg);
+    el.scroll.addEventListener("scroll", () => {
+        hideTip();
+        requestDraw();
+    });
+    el.scroll.addEventListener("mousemove", e => {
+        const cur = state.cur;
+        const L = state.L;
+        if(cur === null || L === null){
+            return;
+        }
+        const sc = el.scroll;
+        const rect = sc.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        if(px < 0 || py < 0 || px >= sc.clientWidth || py >= sc.clientHeight){
+            hideTip();
+            return;
+        }
+        const c = Math.floor((px + Math.round(sc.scrollLeft)) / L.cw);
+        const r = Math.floor((py + Math.round(sc.scrollTop)) / L.rowH);
+        if(c >= cur.ncol || r >= cur.nrow){
+            hideTip();
+            return;
+        }
+        showTip(e.clientX, e.clientY, tipHtml(r, c));
+    });
+    el.scroll.addEventListener("mouseleave", hideTip);
+    el.names.addEventListener("mousemove", e => {
+        const r = nameRowAt(e);
+        if(r < 0){
+            hideTip();
+            return;
+        }
+        showTip(e.clientX, e.clientY, "<b>" + esc(state.cur.seqs[r].name) + "</b><br>Sequence " + (r + 1) + " of " + state.cur.nrow + "<br><i>Click: display the differences with this sequence</i>");
+    });
+    el.names.addEventListener("mouseleave", hideTip);
+    el.names.addEventListener("click", e => {
+        const r = nameRowAt(e);
+        if(r >= 0){
+            setReference(r);
+        }
+    });
+    el.top.addEventListener("mousemove", e => {
+        const cur = state.cur;
+        const L = state.L;
+        if(cur === null || L === null || ! state.diff_on){
+            hideTip();
+            return;
+        }
+        const rect = el.top.getBoundingClientRect();
+        const y = e.clientY - rect.top - (RULER_H + 2);
+        const c = Math.floor((e.clientX - rect.left + Math.round(el.scroll.scrollLeft)) / L.cw);
+        if(y < 0 || y >= L.rowH || c < 0 || c >= cur.ncol){
+            hideTip();
+            return;
+        }
+        showTip(e.clientX, e.clientY, tipHtml(state.ref, c));
+    });
+    el.top.addEventListener("mouseleave", hideTip);
+    el.name_wrap.addEventListener("wheel", e => {
+        el.scroll.scrollTop += wheelPixels(e, e.deltaY);
+        el.scroll.scrollLeft += wheelPixels(e, e.deltaX);
+        e.preventDefault();
+    }, {passive: false});
+    el.top_wrap.addEventListener("wheel", e => {
+        el.scroll.scrollLeft += wheelPixels(e, e.deltaX !== 0 ? e.deltaX : e.deltaY);
+        e.preventDefault();
+    }, {passive: false});
+    new ResizeObserver(() => requestDraw()).observe(el.scroll);
+    window.addEventListener("resize", requestDraw); // device pixel ratio changes
+    updateSchemes();
+}
+
+init();
+})();
+</script>
+</body>
+</html>

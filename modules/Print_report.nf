@@ -13,6 +13,7 @@
 //      heavy_chain: to know if the analyzed data is VL or VH, because "Amino acid sequences phylogeny" section in html report is only displayed for VH
 // Outputs:
 //      "report.html": finalized html report for a specific run
+//      "alignment_viewer.html": interactive alignment viewer (copy of bin/alignment_viewer.html), linked in the report
 //      "print_report.log": will contain any error or warning messages produced by rmardown::render
 process Print_report{
     label 'r_ext2'
@@ -20,6 +21,7 @@ process Print_report{
     publishDir path: "${out_path}/reports", mode: 'copy', pattern: "{nextflow.config.html}", overwrite: false
     publishDir path: "${out_path}", mode: 'copy', pattern: "{report.html}", overwrite: false
     publishDir path: "${out_path}/reports", mode: 'copy', pattern: "{alignments_viz.html}", overwrite: false
+    publishDir path: "${out_path}/reports", mode: 'copy', pattern: "{alignment_viewer.html}", overwrite: false
     publishDir path: "${out_path}/reports", mode: 'copy', pattern: "{print_report.log}", overwrite: false
     cache 'true'
 
@@ -76,6 +78,7 @@ process Print_report{
     file "nextflow.config.html"
     file "report.html"
     file "alignments_viz.html"
+    file "alignment_viewer.html"
     file "print_report.log"
 
     script:
@@ -103,6 +106,7 @@ process Print_report{
         mkdir ./pdf
     fi
     cp -r "${projectDir}/bin/doc_images" .
+    cp "${projectDir}/bin/alignment_viewer.html" alignment_viewer.html # interactive alignment viewer, linked in the report
     cp -r "${out_path}/reports" .
     # end remove symlink and import folder
 

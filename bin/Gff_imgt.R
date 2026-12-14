@@ -206,35 +206,28 @@ fun_source_test <- function(path, script){ # do not write script = script: can p
 }
 
 
-map_gapped_to_ungapped <- function(seq_aligned, gapped_pos, script){
+map_gapped_to_ungapped <- function(seq_aligned, gapped_pos, side){
 # AIM
-# shift vdjc or fwr/cdr position provided in the .tsv file, according to the removal of hyphens (--) and dots (...) inserted in the aligned sequences, to have the correct positions of the features in the aligned sequences in jalview.
+# convert a position in a sequence with gaps (hyphens and dots) into the position in the sequence without gaps, to have the correct positions of the features in jalview.
 # ARGUMENTS
-# seq_aligned: aligned sequence (with hyphens)
-# ungapped_pos: initial positions in the aligned sequence (hyphens and dots)
+# seq_aligned: aligned sequence (with hyphens and dots)
+# gapped_pos: single integer, position in the aligned sequence
+# side: either "start" (start of a feature: if gapped_pos is a gap, the next residue is taken) or "end" (end of a feature: if gapped_pos is a gap, the previous residue is taken)
 # RETURN
-# shifted position
+# single integer
 # EXAMPLES
-# map_gapped_to_ungapped("atg-.t---g", c(3, 6, 7), "test") # initial sequence is atgtg, input coords are third g, fourth t and a hyphen
+# map_gapped_to_ungapped("atg-.t---g", 4, "start") # 4
+# map_gapped_to_ungapped("atg-.t---g", 4, "end") # 3
 # DEBUGGING
-# seq_aligned = "atg--t---g" ; gapped_pos = c(3, 6, 7) ; script = "test"
-    # Split sequence into characters
-    seq_chars <- unlist(strsplit(seq_aligned, ""))
-    # Check if any coordinate points to '.' or '-'
-    if(any(seq_chars[gapped_pos] %in% c(".", "-"))) {
-        bad <- gapped_pos[seq_chars[gapped_pos] %in% c(".", "-")]
-        # tempo.cat <- paste0("ERROR IN ", script, ".R\nThe following coordinates point to '.' or '-' in the original sequence:\n", paste0(bad, collapse = "\n"))
-        # stop(paste0("\n\n================\n\n", tempo.cat, "\n\n================\n\n"), call. = FALSE) # == in stop() to be able to add several messages between ==
+# seq_aligned = "atg-.t---g" ; gapped_pos = 4 ; side = "start"
+    seq_chars <- strsplit(seq_aligned, "")[[1]]
+    is_res <- ! seq_chars %in% c(".", "-")
+    gapped_pos <- min(gapped_pos, length(seq_chars))
+    ungapped_pos <- sum(is_res[seq_len(gapped_pos)])
+    if(side == "start" & ! is_res[gapped_pos]){
+        ungapped_pos <- ungapped_pos + 1
     }
-    # Create a map from original positions to cleaned sequence positions
-    valid_idx <- which(!seq_chars %in% c(".", "-"))
-    mapping <- seq_along(valid_idx) # index of valid_idx, i.e., 1....n
-    names(mapping) <- valid_idx
-    # Convert original coordinates to coordinates in cleaned sequence
-    if(gapped_pos > max(valid_idx)){gapped_pos <- max(valid_idx)} # this if ever the fasta seq is truncated compared to the feature gapped_pos coordinate
-    new_coords <- as.integer(mapping[as.character(gapped_pos)])
-    # Return the gapped index corresponding to the ungapped position
-    return(new_coords)
+    return(as.integer(ungapped_pos))
 }
 
 
@@ -448,19 +441,19 @@ fwr_cdr_features <- c("fwr1", "cdr1", "fwr2", "cdr2", "fwr3", "cdr3", "fwr4")
     vdjc_features_colors <- c("#ffb6C1", "#90ee90", "#ffc878", "#0395c5")
     fwr_cdr_features_colors <- c("#ffb6C1", "#90ee90", "#ffc878", "#0395c5", "#f17cf1", "#02e6e6", "#d1d104")
 
-vdjc_column_start <- paste0(vdjc_features, "_alignment_with_gaps_start") 
-vdjc_column_end <- paste0(vdjc_features, "_alignment_with_gaps_end") 
-fwr_cdr_column_start <- paste0(fwr_cdr_features, "_alignment_with_gaps_start") 
-fwr_cdr_column_end <- paste0(fwr_cdr_features, "_alignment_with_gaps_end") 
-
-vdjc_column_start_jalv <- paste0(vdjc_features, "_alignment_start") 
-vdjc_column_end_jalv <- paste0(vdjc_features, "_alignment_end") 
-fwr_cdr_column_start_jalv <- paste0(fwr_cdr_features, "_alignment_start") 
-fwr_cdr_column_end_jalv <- paste0(fwr_cdr_features, "_alignment_end") 
+# query coordinates of IgBLAST, converted below into coordinates of the IMGT gapped sequences, using the IgBLAST alignment of the query and germline sequences (insertions are absent from the IMGT gapped sequences)
+vdjc_column_start <- paste0(vdjc_features, "_sequence_start")
+vdjc_column_end <- paste0(vdjc_features, "_sequence_end")
+fwr_cdr_column_start <- paste0(fwr_cdr_features, "_start")
+fwr_cdr_column_end <- paste0(fwr_cdr_features, "_end")
+alignment_cols <- c("sequence_alignment", "germline_alignment", "v_sequence_start") # aligned query sequence, aligned germline sequence and query position of the first nucleotide of the alignment
 
 # end define the column names of the coordinates in the tsv file
 # Check that all expected columns exist
 not_exist <- NULL
+if(any( ! alignment_cols %in% names(df))){
+    not_exist <- c(not_exist, alignment_cols[ ! alignment_cols %in% names(df)])
+}
 for(i2 in c("vdjc_column_start", "vdjc_column_end", "fwr_cdr_column_start", "fwr_cdr_column_end")){
     if( ! is.null(get(i2))){
         tempo_log <- ! get(i2) %in% names(df)
@@ -492,90 +485,111 @@ if( ! all(seq_names == seq_names_aa)){
 }
 # end get the aa sequences
 # get coordinates
+seq_not_in_tsv <- NULL # names of the fasta file sequences absent from the tsv file
+seq_not_matching <- NULL # names of the sequences whose IMGT gapped sequence is not the aligned query sequence without the insertions
 for(i2 in c("vdjc", "fwr_cdr")){
     gff_rows <- list()
     gff_aa_rows <- list()
     gff_rows_jalv <- list()
     gff_aa_rows_jalv <- list()
-    for(i3 in 1:length(selected_index)){
+    for(i3 in seq_along(selected_index)){
+        i5 <- selected_index[i3] # line of df
+        if(is.na(i5)){
+            seq_not_in_tsv <- unique(c(seq_not_in_tsv, seq_names_for_tsv[i3]))
+            next
+        }
+        # positions of the query nucleotides in the IMGT gapped sequence
+        if(is.na(df[i5, alignment_cols[1]]) | is.na(df[i5, alignment_cols[2]]) | is.na(df[i5, alignment_cols[3]])){
+            seq_not_matching <- unique(c(seq_not_matching, seq_names_for_tsv[i3]))
+            next
+        }
+        seq_al <- strsplit(toupper(df[i5, alignment_cols[1]]), "")[[1]]
+        germ_al <- strsplit(toupper(df[i5, alignment_cols[2]]), "")[[1]]
+        imgt_chars <- strsplit(toupper(seq_aligned[i3]), "")[[1]] # IMGT gapped sequence of the fasta file
+        imgt_res <- which( ! imgt_chars %in% c(".", "-")) # positions of the nucleotides in the IMGT gapped sequence
+        is_q <- seq_al != "-" # query nucleotide in the column of the IgBLAST alignment
+        in_imgt <- is_q & germ_al != "-" # query nucleotide present in the IMGT gapped sequence (insertions excluded)
+        if(length(seq_al) != length(germ_al) | ! identical(paste0(seq_al[in_imgt], collapse = ""), paste0(imgt_chars[imgt_res], collapse = ""))){
+            seq_not_matching <- unique(c(seq_not_matching, seq_names_for_tsv[i3]))
+            next
+        }
+        qpos <- df[i5, alignment_cols[3]] - 1 + cumsum(is_q) # query position of each column (meaningful when is_q is TRUE)
+        imgt_rank <- cumsum(in_imgt) # rank of the nucleotide in the IMGT gapped sequence without gaps (meaningful when in_imgt is TRUE)
+        # end positions of the query nucleotides in the IMGT gapped sequence
         for(i4 in 1:length(get(paste0(i2, "_features")))){
-            if( ! is.null(get(paste0(i2, "_column_start")))){
-                # nuc coordinates
-                start_coord <- df[selected_index[i3], get(paste0(i2, "_column_start"))[i4]]
-                end_coord <- df[selected_index[i3], get(paste0(i2, "_column_end"))[i4]]
-                start_coord_jalv <- df[selected_index[i3], get(paste0(i2, "_column_start_jalv"))[i4]]
-                end_coord_jalv <- df[selected_index[i3], get(paste0(i2, "_column_end_jalv"))[i4]]
-                gff_rows[[length(gff_rows) + 1]] <- c(
-                    df[selected_index[i3], Name],
-                    ".",
-                    "gene",
-                    start_coord, 
-                    end_coord, 
-                    ".",
-                    ".",
-                    ".",
-                    paste0("Name=", get(paste0(i2, "_features"))[i4], ";Color=", get(paste0(i2, "_features_colors"))[i4])
-                )
-                gff_rows_jalv[[length(gff_rows_jalv) + 1]] <- c(
-                    df[selected_index[i3], Name],
-                    ".",
-                    get(paste0(i2, "_features"))[i4],
-                    start_coord_jalv, 
-                    end_coord_jalv, 
-                    ".",
-                    ".",
-                    ".",
-                    "."
-                )
-                # end nuc coordinates
-                # aa coordinates
-                if(is.na(start_coord)){
-                    start_coord_aa <- NA
-                }else{
-                    start_coord_aa <- as.integer(trunc(start_coord / 3) + 1)
-                    if((as.integer(start_coord) - 1) %% 3 != 0){ # == 0 means start_coord is at starting nuc codon 1, 4, 7, 10, etc., != 0 means start_coord is not at starting nuc codon -> shift to the next codon
-                        start_coord_aa <- start_coord_aa + 1
-                    }
-                }
-                if(is.na(end_coord)){
-                    end_coord_aa <- NA
-                }else{
-                    end_coord_aa <- as.integer(trunc(end_coord / 3)) # if(as.integer(end_coord) %% 3 != 0) not required here because 1) == 0 means end_coord is at ending nuc codon 3, 6, 9, etc., 2) != 0 means end_coord is not at ending nuc codon -> translation put a hyphen for this codon. But 8 (middle of 3rd codon) -> 8/3 -> 2nd aa: if the 3rd codon is hyphen, then still ok to end at aa 2. So nothing to change
-                }
-                gff_aa_rows[[length(gff_aa_rows) + 1]] <- c(
-                    df[selected_index[i3], Name],
-                    ".",
-                    "gene",
-                    start_coord_aa, 
-                    end_coord_aa, 
-                    ".",
-                    ".",
-                    ".",
-                    paste0("Name=", get(paste0(i2, "_features"))[i4], ";Color=", get(paste0(i2, "_features_colors"))[i4])
-                )
-                if(is.na(start_coord_aa)){
-                    start_coord_jalv_aa <- NA
-                }else{
-                    start_coord_jalv_aa <- map_gapped_to_ungapped(seq_aligned = seq_aligned_aa[i3], gapped_pos = start_coord_aa, script = script)
-                }
-                if(is.na(end_coord_aa)){
-                    end_coord_jalv_aa <- NA
-                }else{
-                    end_coord_jalv_aa <- map_gapped_to_ungapped(seq_aligned = seq_aligned_aa[i3], gapped_pos = end_coord_aa, script = script)
-                }
-                gff_aa_rows_jalv[[length(gff_aa_rows_jalv) + 1]] <- c(
-                    df[selected_index[i3], Name],
-                    ".",
-                    get(paste0(i2, "_features"))[i4],
-                    start_coord_jalv_aa, 
-                    end_coord_jalv_aa, 
-                    ".",
-                    ".",
-                    ".",
-                    "."
-                )
-                # end aa coordinates
+            start_q <- df[i5, get(paste0(i2, "_column_start"))[i4]]
+            end_q <- df[i5, get(paste0(i2, "_column_end"))[i4]]
+            if(is.na(start_q) | is.na(end_q)){ # feature absent: no line
+                next
             }
+            # nuc coordinates
+            tempo_col <- which(is_q & qpos >= start_q)[1] # column of the first query nucleotide of the feature
+            start_coord_jalv <- ifelse(test = is.na(tempo_col), yes = length(imgt_res) + 1, no = imgt_rank[tempo_col] + ifelse(test = in_imgt[tempo_col], yes = 0, no = 1)) # next IMGT nucleotide if the first one is an insertion
+            tempo_col <- utils::tail(which(is_q & qpos <= end_q), 1) # column of the last query nucleotide of the feature
+            end_coord_jalv <- ifelse(test = length(tempo_col) == 0, yes = 0, no = imgt_rank[tempo_col])
+            start_coord_jalv <- max(start_coord_jalv, 1)
+            end_coord_jalv <- min(end_coord_jalv, length(imgt_res)) # the IMGT gapped sequence ends with the J region
+            if(start_coord_jalv > end_coord_jalv){ # feature outside of the IMGT gapped sequence
+                next
+            }
+            start_coord <- imgt_res[start_coord_jalv]
+            end_coord <- imgt_res[end_coord_jalv]
+            gff_rows[[length(gff_rows) + 1]] <- c(
+                seq_names_for_tsv[i3],
+                ".",
+                "gene",
+                start_coord,
+                end_coord,
+                ".",
+                ".",
+                ".",
+                paste0("Name=", get(paste0(i2, "_features"))[i4], ";Color=", get(paste0(i2, "_features_colors"))[i4])
+            )
+            gff_rows_jalv[[length(gff_rows_jalv) + 1]] <- c(
+                seq_names_for_tsv[i3],
+                ".",
+                get(paste0(i2, "_features"))[i4],
+                start_coord_jalv,
+                end_coord_jalv,
+                ".",
+                ".",
+                ".",
+                "."
+            )
+            # end nuc coordinates
+            # aa coordinates (codon by codon translation of the IMGT gapped sequence)
+            start_coord_aa <- (start_coord - 1) %/% 3 + 1 # codon containing the first nucleotide
+            end_coord_aa <- end_coord %/% 3 # last codon ending in the feature. Thus, a codon made of the nucleotides of two features belongs to the second one
+            if(start_coord_aa > end_coord_aa){
+                next
+            }
+            gff_aa_rows[[length(gff_aa_rows) + 1]] <- c(
+                seq_names_for_tsv[i3],
+                ".",
+                "gene",
+                start_coord_aa,
+                end_coord_aa,
+                ".",
+                ".",
+                ".",
+                paste0("Name=", get(paste0(i2, "_features"))[i4], ";Color=", get(paste0(i2, "_features_colors"))[i4])
+            )
+            start_coord_jalv_aa <- map_gapped_to_ungapped(seq_aligned = seq_aligned_aa[i3], gapped_pos = start_coord_aa, side = "start")
+            end_coord_jalv_aa <- map_gapped_to_ungapped(seq_aligned = seq_aligned_aa[i3], gapped_pos = end_coord_aa, side = "end")
+            if(start_coord_jalv_aa <= end_coord_jalv_aa){ # no line if the feature has only gaps in the aa sequence
+                gff_aa_rows_jalv[[length(gff_aa_rows_jalv) + 1]] <- c(
+                    seq_names_for_tsv[i3],
+                    ".",
+                    get(paste0(i2, "_features"))[i4],
+                    start_coord_jalv_aa,
+                    end_coord_jalv_aa,
+                    ".",
+                    ".",
+                    ".",
+                    "."
+                )
+            }
+            # end aa coordinates
         }
     }
     # nuc coordinates
@@ -596,7 +610,7 @@ for(i2 in c("vdjc", "fwr_cdr")){
     }else{
         gff_aa_lines <- character()
     }
-    gff_aa_lines <- c("##gff_aa-version 3", gff_aa_lines)
+    gff_aa_lines <- c("##gff-version 3", gff_aa_lines)
     output_gff_aa <- paste0(i2, "_", sub(x = basename(fasta_path), pattern = "nuc.fasta$", replacement = ""), "aa_biojs.gff")
     writeLines(gff_aa_lines, con = output_gff_aa)
 
@@ -623,6 +637,16 @@ for(i2 in c("vdjc", "fwr_cdr")){
     writeLines(gff_aa_lines_jalv, con = output_gff_aa_jalv)
 
     # end aa coordinates
+}
+if( ! is.null(seq_not_in_tsv)){
+    tempo.warn <- paste0("\nWARNING:\nIN THE Gff_imgt PROCESS, NO FEATURE IN THE .gff FILES OF ", basename(fasta_path), " FOR THESE SEQUENCES, ABSENT FROM THE ", basename(tsv_path), " FILE:\n", paste0(seq_not_in_tsv, collapse = "\n"))
+    cat(paste0("\n", tempo.warn, "\n\n"))
+    warn <- paste0(ifelse(is.null(warn), tempo.warn, paste0(warn, "\n\n", tempo.warn)))
+}
+if( ! is.null(seq_not_matching)){
+    tempo.warn <- paste0("\nWARNING:\nIN THE Gff_imgt PROCESS, NO FEATURE IN THE .gff FILES OF ", basename(fasta_path), " FOR THESE SEQUENCES, WHOSE sequence_alignment_with_gaps SEQUENCE IS NOT THE sequence_alignment SEQUENCE WITHOUT THE INSERTIONS OF THE germline_alignment SEQUENCE IN THE ", basename(tsv_path), " FILE:\n", paste0(seq_not_matching, collapse = "\n"))
+    cat(paste0("\n", tempo.warn, "\n\n"))
+    warn <- paste0(ifelse(is.null(warn), tempo.warn, paste0(warn, "\n\n", tempo.warn)))
 }
 # end Create the gff file
 
