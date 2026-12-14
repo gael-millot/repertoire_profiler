@@ -5,6 +5,7 @@ workflow CheckVariables {
 tested_files_bin = [
     "AB_model", 
     "abalign_CLI_help.txt", 
+    "alignment_viewer.html", 
     "alignments_viz.rmd", 
     "alignments_viz_20251126.html", 
     "circos.R", 

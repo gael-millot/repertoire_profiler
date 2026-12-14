@@ -1092,14 +1092,14 @@ workflow {
                     CLONE: it[1] == 'CLONE'
                     ALL  : it[1] == 'ALL'
                 }
-                clone_for_gff_nuc_ch = branches_nuc.CLONE.combine(clone_assigned_seq_filtered_ch.first())
+                clone_for_gff_nuc_ch = branches_nuc.CLONE.combine(clone_assigned_seq_ch)
                 all_for_gff_nuc_ch  = branches_nuc.ALL.combine(Data_assembly.out.wanted_ch.first())
                 for_gff_nuc_ch = clone_for_gff_nuc_ch.mix(all_for_gff_nuc_ch)
                 branches_aa = align_aa_ch.branch {
                     CLONE: it[1] == 'CLONE'
                     ALL  : it[1] == 'ALL'
                 }
-                clone_for_gff_aa_ch = branches_aa.CLONE.combine(clone_assigned_seq_filtered_ch.first())
+                clone_for_gff_aa_ch = branches_aa.CLONE.combine(clone_assigned_seq_ch)
                 all_for_gff_aa_ch  = branches_aa.ALL.combine(Data_assembly.out.wanted_ch.first())
                 for_gff_aa_ch = clone_for_gff_aa_ch.mix(all_for_gff_aa_ch)
 

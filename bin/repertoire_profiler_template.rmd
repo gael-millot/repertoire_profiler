@@ -733,7 +733,7 @@ if(nb_wanted > 0){
 
 #### Results
 
-Sequence Alignments are available in the [alignments/nuc](./alignments/nuc) folder for nucleotide alignments and in the [alignments/aa](./alignments/aa) folder for amino acids alignments. Click on the desired html files to see the alignments.<br><br>See [here](reports/alignments_viz.html) the ways to deal with alignment visualization and saving.
+Sequence Alignments are available in the [alignments/nuc](./alignments/nuc) folder for nucleotide alignments and in the [alignments/aa](./alignments/aa) folder for amino acids alignments. Click on the desired html files to see the alignments.<br><br>See [here](reports/alignments_viz.html) the ways to deal with alignment visualization and saving.<br><br>Interactive alignment viewer: <a href="reports/alignment_viewer.html" target="_blank" rel="noopener">open it in a new tab</a>, then choose the <i>alignments</i> folder of the results. Any alignment of the folder can be displayed, with a choice of colors, the FWR/CDR and V/D/J/C regions of each sequence (.gff files), the differences with a chosen sequence, and an export of the whole alignment as a PNG or SVG image.
     ')
     if(align_soft == "abalign"){
         tempo_read <- read_tsv_with_dummy("tsv/failed_abalign_align.tsv", 3)
