@@ -29,7 +29,8 @@
 <br><br>
 ## AIM
 
-<img src="images/repertoire_profiler.gif" align="center" width="250" alt="Demo GIF">
+<img src="images/repertoire_profiler.gif" align="centre" width="250" alt="Demo GIF">
+
 - IgBlast annotation of BCR, TCR or Immunoglobulin chains.
 - Now accepts and filters fasta sequences from whole RNA sequencing.
 - Incorporation of sequence metadata.
