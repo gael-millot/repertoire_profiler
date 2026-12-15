@@ -1,5 +1,5 @@
 
-<img src="images/repertoire_profiler.gif" align="right" width="300" alt="Demo GIF">
+<img src="images/logo.png" align="right" width="300" alt="Demo GIF">
 
 | Usage | Requirement |
 | :--- | :--- |
@@ -29,6 +29,7 @@
 <br><br>
 ## AIM
 
+<img src="images/repertoire_profiler.gif" align="center" width="250" alt="Demo GIF">
 - IgBlast annotation of BCR, TCR or Immunoglobulin chains.
 - Now accepts and filters fasta sequences from whole RNA sequencing.
 - Incorporation of sequence metadata.
@@ -42,7 +43,7 @@
 <br><br>
 ## WARNINGS
 
-- Right now, only dedicated to the analysis of VDJ repertoires (corresponding to the germlines/imgt/*\<SPECIES\>*/vdj folder of the [IMGT database](https://www.imgt.org/IMGTrepertoire/Proteins/index.php#C).
+- Right now, only dedicated to the analysis of VDJC repertoires (corresponding to the germlines/imgt/*\<SPECIES\>*/vdj folder of the [IMGT database](https://www.imgt.org/IMGTrepertoire/Proteins/index.php#C).
 - To make the repertoires contingency tables and heatmaps, as well as donut plots, the script currently takes the first annotation of the imgt annotation if several are presents in the *v_call*, *j_call* or *c_call* column of the *wanted_seq.tsv* file.
 - Only the first 100 characters of of fasta files headers are used as sequence name. And any other characters than alphanumeric are replaced by underscores.
 
