@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <!--
-    Interactive alignment viewer of repertoire_profiler (published as reports/alignment_viewer.html).
+    Interactive alignment viewer of repertoire_profiler (published as reports/alignment_viewer.html, and displayed in the Alignment viewer tab of report.html).
     Self-contained page: no external library, no internet connection needed, nothing is sent anywhere.
-    The user chooses the alignments folder of the results (or some .fasta and .gff files) and the page displays
-    any alignment, with color schemes, the FWR/CDR and V/D/J/C annotations of the .gff files,
+    The Print_report process writes the .fasta and .gff files of the alignments/nuc and alignments/aa folders of the results
+    in the alignment_files block below. The user selects an alignment in the Alignment list and the page displays it,
+    with color schemes, the FWR/CDR and V/D/J/C annotations of the .gff files,
     the differences with a chosen sequence and an export of the whole alignment as PNG or SVG.
     Annotation files are paired with an alignment <name>.fasta by name, in the same folder:
     fwr_cdr_<name>_biojs.gff and vdjc_<name>_biojs.gff (coordinates in the aligned sequence),
@@ -65,7 +66,6 @@ header h1{
 .btn:hover{ background: #e8f0fe; }
 .btn:disabled{ border-color: #c4c7c5; color: #9aa0a6; background: #f1f3f4; cursor: default; }
 .btn.small{ padding: 0 7px; min-width: 24px; }
-.btn input[type=file]{ display: none; }
 select, input[type=number]{ font: inherit; padding: 2px 4px; }
 #align_select{ min-width: 260px; max-width: 48vw; }
 #ref_select{ max-width: 240px; }
@@ -153,19 +153,10 @@ canvas{ display: block; }
 <body>
 <header>
     <h1>Alignment viewer</h1>
-    <label class="btn" title="Choose the alignments folder of the repertoire_profiler results">Choose the alignments folder<input type="file" id="dir_input" webkitdirectory multiple></label>
-    <label class="btn" title="Choose one or several aligned .fasta files, with their .gff annotation files">Choose files<input type="file" id="file_input" multiple accept=".fasta,.fas,.fa,.fna,.faa,.aln,.gff,.gff3"></label>
-    <span class="group"><label class="title" for="align_select">Alignment</label><select id="align_select" disabled><option>no file chosen</option></select></span>
+    <span class="group"><label class="title" for="align_select">Alignment</label><select id="align_select" disabled title="Alignment files of the alignments folder of the results (nucleotides and amino acids)"><option>no alignment</option></select></span>
     <button type="button" class="btn" id="help_btn" title="Show or hide the help">Help</button>
 </header>
 <div id="toolbar">
-    <span class="group"><label class="title" for="type_select">Sequences</label>
-        <select id="type_select">
-            <option value="auto">auto</option>
-            <option value="nuc">nucleotides</option>
-            <option value="aa">amino acids</option>
-        </select>
-    </span>
     <span class="group"><label class="title" for="scheme_select">Colors</label><select id="scheme_select"></select></span>
     <span class="group"><span class="title">Zoom</span>
         <button type="button" class="btn small" id="zoom_out" title="Zoom out">&minus;</button>
@@ -198,11 +189,9 @@ canvas{ display: block; }
     </div>
     <div id="help">
         <h2>Interactive alignment viewer</h2>
-        <p>This page displays the alignments of the <i>alignments</i> folder of the repertoire_profiler results. The files are read by your browser, on your computer: nothing is sent anywhere and no internet connection is needed.</p>
+        <p>This page displays the alignments of the <i>alignments</i> folder of the repertoire_profiler results: the <i>.fasta</i> files of the <i>nuc</i> (nucleotides) and <i>aa</i> (amino acids) folders, with the regions of their <i>.gff</i> files. These files are included in the page: no internet connection is needed and nothing is sent anywhere.</p>
         <ol>
-            <li>Click <b>Choose the alignments folder</b> and select the <i>alignments</i> folder of the results. Your browser may ask you to confirm the "upload": the files stay on your computer.<br>
-                Alternatively, click <b>Choose files</b> and select one or several aligned <i>.fasta</i> files, with their <i>.gff</i> files to display the annotations.</li>
-            <li>Select the alignment to display in the <b>Alignment</b> list. The annotations available for each alignment are indicated between brackets.</li>
+            <li>Select the alignment to display in the <b>Alignment</b> list, where the files are grouped by folder. The annotations available for each alignment are indicated between brackets.</li>
             <li>Change the <b>Colors</b> of the residues, tick <b>FWR/CDR</b> or <b>V/D/J/C</b> to display the regions of each sequence under its residues (click a colored square above the alignment to change the color of a region), tick <b>Differences</b> to display only the residues that differ from the chosen sequence (identical residues are replaced by &middot;), and export the whole alignment as a <b>PNG</b> or <b>SVG</b> image.</li>
         </ol>
         <p>Annotation files are paired with the alignment <i>&lt;name&gt;.fasta</i> by name, in the same folder: <i>fwr_cdr_&lt;name&gt;_biojs.gff</i> and <i>vdjc_&lt;name&gt;_biojs.gff</i> (or the <i>_jalview.gff</i> files if the <i>_biojs.gff</i> files are absent).</p>
@@ -212,6 +201,8 @@ canvas{ display: block; }
 </div>
 <div id="status"></div>
 <div id="tooltip"></div>
+<!-- Alignment files: JSON array of {"path": "alignments/<nuc|aa>/<folder>/<file name>", "text": "<file content>"} written in the line below by the Print_report process, which looks for this exact line -->
+<script type="application/json" id="alignment_files">[]</script>
 <script>
 (function(){
 "use strict";
@@ -283,8 +274,8 @@ const SCHEMES = [
 
 const $ = id => document.getElementById(id);
 const el = {
-    dir: $("dir_input"), files: $("file_input"), align: $("align_select"), help_btn: $("help_btn"),
-    type: $("type_select"), scheme: $("scheme_select"),
+    align: $("align_select"), help_btn: $("help_btn"),
+    scheme: $("scheme_select"),
     zoom: $("zoom_range"), zoom_in: $("zoom_in"), zoom_out: $("zoom_out"),
     diff: $("diff_check"), ref: $("ref_select"),
     wrap: $("wrap_input"), scale: $("scale_select"), png: $("png_btn"), svg: $("svg_btn"),
@@ -295,7 +286,7 @@ const el = {
     boxes: {fwr_cdr: $("show_fwr_cdr"), vdjc: $("show_vdjc")}
 };
 const state = {
-    fastas: [], // alignment files chosen by the user
+    fastas: [], // alignment files of the page
     cur: null, // alignment displayed
     L: null, // current layout (sizes in pixels)
     table: null, // residue colors of the current scheme
@@ -497,24 +488,42 @@ function detectType(seqs){
     return tot === 0 || nuc / tot >= 0.9 ? "nuc" : "aa";
 }
 
-//////// file choice
-
-function entryOf(file){
-    const path = file.webkitRelativePath || file.name;
-    const cut = path.lastIndexOf("/");
-    return {file: file, path: path, dir: cut >= 0 ? path.slice(0, cut) : "", name: file.name};
+function seqType(entry, seqs){
+    // nucleotides or amino acids, according to the folder of the alignment (alignments/nuc or alignments/aa), detected from the residues otherwise
+    if(/(^|\/)nuc(\/|$)/.test(entry.dir)){
+        return "nuc";
+    }
+    if(/(^|\/)aa(\/|$)/.test(entry.dir)){
+        return "aa";
+    }
+    return detectType(seqs);
 }
 
-function onChoose(list){
-    if( ! list || list.length === 0){
+//////// alignment files of the page
+
+function readFiles(){
+    // files written in the alignment_files block by the Print_report process: [{path: "alignments/<nuc|aa>/<folder>/<file name>", text: "<file content>"}]
+    const block = $("alignment_files");
+    const files = block !== null ? JSON.parse(block.textContent) : [];
+    if( ! Array.isArray(files)){
+        throw new Error("the alignment_files block is not a list");
+    }
+    return files.filter(f => f !== null && typeof f === "object" && typeof f.path === "string" && typeof f.text === "string").map(f => {
+        const cut = f.path.lastIndexOf("/");
+        return {path: f.path, dir: cut >= 0 ? f.path.slice(0, cut) : "", name: f.path.slice(cut + 1), text: f.text};
+    });
+}
+
+function loadFiles(){
+    let all = [];
+    try{
+        all = readFiles();
+    }catch(err){
+        fillAlignSelect();
+        setStatus([{cls: "error", text: "The alignment files of this page cannot be read: " + err.message}]);
         return;
     }
-    const all = Array.from(list).map(entryOf);
-    let fastas = all.filter(e => FASTA_RE.test(e.name));
-    const in_alignments = fastas.filter(e => /(^|\/)alignments(\/|$)/.test(e.dir));
-    if(in_alignments.length > 0){
-        fastas = in_alignments; // results folder chosen: only the alignments are listed
-    }
+    const fastas = all.filter(e => FASTA_RE.test(e.name));
     const gffs = [];
     for(const e of all){
         const m = e.name.match(GFF_NAME_RE);
@@ -541,25 +550,18 @@ function onChoose(list){
     state.fastas = fastas;
     fillAlignSelect();
     if(fastas.length === 0){
-        setStatus([{cls: "error", text: "No alignment file (.fasta) among the " + all.length + " chosen files. Choose the alignments folder of the results, or .fasta files."}]);
+        setStatus([{cls: "warn", text: "No alignment file (.fasta) in the alignments folder of the results."}]);
         return;
     }
-    let idx = 0;
-    if(state.cur !== null){
-        const same = fastas.findIndex(f => f.path === state.cur.entry.path);
-        if(same >= 0){
-            idx = same;
-        }
-    }
-    el.align.value = String(idx);
-    loadAlignment(fastas[idx]);
+    el.align.value = "0";
+    loadAlignment(fastas[0]);
 }
 
 function fillAlignSelect(){
     const sel = el.align;
     sel.textContent = "";
     if(state.fastas.length === 0){
-        sel.appendChild(new Option("no alignment file", ""));
+        sel.appendChild(new Option("no alignment", ""));
         sel.disabled = true;
         return;
     }
@@ -569,7 +571,7 @@ function fillAlignSelect(){
         if(group === null || f.dir !== group_dir){
             group_dir = f.dir;
             group = document.createElement("optgroup");
-            group.label = f.dir === "" ? "chosen files" : f.dir;
+            group.label = f.dir === "" ? "alignments" : f.dir;
             sel.appendChild(group);
         }
         const tags = KINDS.filter(k => f.gff[k.key]).map(k => k.label);
@@ -578,27 +580,26 @@ function fillAlignSelect(){
     sel.disabled = false;
 }
 
-async function loadAlignment(entry){
+function loadAlignment(entry){
     const token = ++state.load_token;
     setStatus([{text: "Reading " + entry.path + " ..."}]);
-    try{
-        const text = await entry.file.text();
-        const gff_texts = {};
-        for(const k of KINDS){
-            const g = entry.gff[k.key];
-            if(g){
-                gff_texts[k.key] = {entry: g, text: await g.file.text()};
-            }
-        }
+    setTimeout(() => { // the message above is displayed while the alignment is read
         if(token !== state.load_token){
             return; // another alignment was chosen meanwhile
         }
-        showAlignment(buildAlignment(entry, text, gff_texts));
-    }catch(err){
-        if(token === state.load_token){
+        try{
+            const gff_texts = {};
+            for(const k of KINDS){
+                const g = entry.gff[k.key];
+                if(g){
+                    gff_texts[k.key] = {entry: g, text: g.text};
+                }
+            }
+            showAlignment(buildAlignment(entry, entry.text, gff_texts));
+        }catch(err){
             setStatus([{cls: "error", text: "Cannot display " + entry.path + ": " + err.message}]);
         }
-    }
+    }, 0);
 }
 
 function buildAlignment(entry, text, gff_texts){
@@ -624,7 +625,7 @@ function buildAlignment(entry, text, gff_texts){
     if(padded > 0){
         warnings.push(padded + " sequence(s) shorter than the others, completed with gaps at the end: check that the file is an alignment");
     }
-    const cur = {entry: entry, seqs: seqs, nrow: seqs.length, ncol: ncol, type: detectType(seqs), feats: {}, warnings: warnings, res_cols: new Map(), cons: null};
+    const cur = {entry: entry, seqs: seqs, nrow: seqs.length, ncol: ncol, type: seqType(entry, seqs), feats: {}, warnings: warnings, res_cols: new Map(), cons: null};
     const by_name = new Map();
     const by_word = new Map();
     seqs.forEach((s, i) => {
@@ -768,14 +769,10 @@ function fillRefSelect(){
 //////// display settings
 
 function effectiveType(){
-    if(el.type.value !== "auto"){
-        return el.type.value;
-    }
     return state.cur !== null ? state.cur.type : "nuc";
 }
 
 function updateSchemes(){
-    el.type.options[0].textContent = state.cur !== null ? "auto (" + (state.cur.type === "nuc" ? "nucleotides" : "amino acids") + ")" : "auto";
     const type = effectiveType();
     const prev = el.scheme.value;
     el.scheme.textContent = "";
@@ -864,7 +861,7 @@ function updateKindBoxes(){
         const F = state.cur !== null ? state.cur.feats[k.key] : null;
         box.disabled = ! F;
         box.parentElement.classList.toggle("off", ! F);
-        box.parentElement.title = F ? F.file : "No " + k.key + "_" + (state.cur !== null ? state.cur.entry.base : "<name>") + "_biojs.gff file chosen with this alignment";
+        box.parentElement.title = F ? F.file : "No " + k.key + "_" + (state.cur !== null ? state.cur.entry.base : "<name>") + "_biojs.gff file for this alignment";
     }
 }
 
@@ -1656,14 +1653,6 @@ function wheelPixels(e, v){
 }
 
 function init(){
-    el.dir.addEventListener("change", () => {
-        onChoose(el.dir.files);
-        el.dir.value = "";
-    });
-    el.files.addEventListener("change", () => {
-        onChoose(el.files.files);
-        el.files.value = "";
-    });
     el.align.addEventListener("change", () => {
         const f = state.fastas[Number(el.align.value)];
         if(f){
@@ -1674,11 +1663,6 @@ function init(){
         if(state.cur !== null){
             el.help.hidden = ! el.help.hidden;
         }
-    });
-    el.type.addEventListener("change", () => {
-        updateSchemes();
-        updateStatus();
-        requestDraw();
     });
     el.scheme.addEventListener("change", () => {
         applyScheme();
@@ -1769,6 +1753,7 @@ function init(){
     new ResizeObserver(() => requestDraw()).observe(el.scroll);
     window.addEventListener("resize", requestDraw); // device pixel ratio changes
     updateSchemes();
+    loadFiles(); // the first alignment of the list is displayed
 }
 
 init();

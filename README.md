@@ -313,7 +313,7 @@ If the text is cut in the table, reload the page or change the width of the wind
             report.html
         </th>
         <td style="white-space:normal; text-align:left; word-break:break-all; overflow-wrap:anywhere;">
-            HTML report presenting the main results of the data processing. Its <i>Alignment viewer</i> tab displays any alignment of the <i>alignments</i> folder (see below), with a choice of colors, the FWR/CDR and V/D/J/C regions of the <i>.gff</i> files, the differences with a chosen sequence, and an export of the whole alignment as a PNG or SVG image: click <i>Choose the alignments folder</i> in this tab and select the <i>alignments</i> folder of the results. The files are read by the web browser and are not sent anywhere. 
+            HTML report presenting the main results of the data processing. Its <i>Alignment viewer</i> tab displays any alignment of the <i>alignments</i> folder (see below), with a choice of colors, the FWR/CDR and V/D/J/C regions of the <i>.gff</i> files, the differences with a chosen sequence, and an export of the whole alignment as a PNG or SVG image: select the alignment in the <i>Alignment</i> list of this tab, among the nucleotide and amino acid alignments. The <i>.fasta</i> and <i>.gff</i> files of the <i>alignments</i> folder are included in the report, which works offline. 
         </td>
     </tr>
     <tr>
@@ -321,7 +321,7 @@ If the text is cut in the table, reload the page or change the width of the wind
             reports
         </th>
         <td style="white-space:normal; text-align:left; word-break:break-all; overflow-wrap:anywhere;">
-            Folder containing all the reports of the different processes, as well as the <i>nextflow.config</i> file used and the map of the processes execution (<i>nf_dag.png</i> file). Also contains the interactive alignment viewer of the <i>Alignment viewer</i> tab of the <i>report.html</i> file as a separate page (<i>alignment_viewer.html</i> file), to use the whole width of the screen: open it in a web browser and choose the <i>alignments</i> folder (see below). The page works offline and the files are not sent anywhere. 
+            Folder containing all the reports of the different processes, as well as the <i>nextflow.config</i> file used and the map of the processes execution (<i>nf_dag.png</i> file). Also contains the interactive alignment viewer of the <i>Alignment viewer</i> tab of the <i>report.html</i> file as a separate page (<i>alignment_viewer.html</i> file, with the same alignments), to use the whole width of the screen. The page works offline. 
         </td>
     </tr>
     <tr>

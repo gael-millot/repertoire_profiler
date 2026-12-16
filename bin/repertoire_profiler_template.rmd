@@ -243,19 +243,54 @@ if(nb_wanted > 0){
     if( ! base::file.exists("alignment_viewer.html")){
         base::stop(base::paste0("\n\n================\n\nINTERNAL ERROR IN Print_report PROCESS.\nTHE alignment_viewer.html FILE IS MISSING IN THE WORK FOLDER.\n\nPLEASE, REPORT AN ISSUE HERE https://gitlab.pasteur.fr/gmillot/repertoire_profiler/-/issues OR AT gael.millot<AT>pasteur.fr.\n\n========\n\n", collapse = NULL, recycle0 = FALSE), call. = FALSE, domain = NULL)
     }
-    # the viewer page (bin/alignment_viewer.html) is written escaped in the srcdoc attribute of an iframe, so that it works inside this self-contained report
+    # .fasta and .gff files of the alignments/nuc and alignments/aa folders (copied in the work folder by the Print_report process), written in the viewer page for its Alignment list. A _jalview.gff file is written only if its _biojs.gff file is absent, as the viewer uses the _biojs.gff files first
+    align_files <- base::list.files(path = base::c("alignments/nuc", "alignments/aa"), pattern = "\\.(fasta|gff)$", all.files = FALSE, full.names = TRUE, recursive = TRUE, ignore.case = FALSE, include.dirs = FALSE, no.. = FALSE, fixed = FALSE) # absent folders ignored
+    jalview_log <- base::grepl(pattern = "_jalview\\.gff$", x = align_files, ignore.case = FALSE, perl = FALSE, fixed = FALSE, useBytes = FALSE)
+    biojs_names <- base::sub(pattern = "_jalview\\.gff$", replacement = "_biojs.gff", x = align_files, ignore.case = FALSE, perl = FALSE, fixed = FALSE, useBytes = FALSE)
+    align_files <- align_files[ ! (jalview_log & biojs_names %in% align_files)]
+    align_texts <- base::character(length = base::length(x = align_files))
+    for(i1 in base::seq_along(along.with = align_files)){
+        align_texts[i1] <- base::paste0(base::readLines(con = align_files[i1], n = -1L, ok = TRUE, warn = FALSE, encoding = "UTF-8", skipNul = FALSE), collapse = "\n", recycle0 = FALSE)
+    }
+    # JSON array of {"path": <file path>, "text": <file content>}: backslashes, double quotes, tabulations and newlines escaped, other control characters removed, and the < character written as a JSON unicode escape, so that the content cannot close the script block of the page. useBytes = TRUE in the replacements below and in the escaping of the viewer page: the bytes are processed, so that a sequence name that is not valid UTF-8 does not stop the report (all the patterns are ASCII characters)
+    json_strings <- base::c(align_files, align_texts)
+    json_strings <- base::gsub(pattern = "(\\\\)", replacement = "\\1\\1", x = json_strings, ignore.case = FALSE, perl = TRUE, fixed = FALSE, useBytes = TRUE) # each backslash doubled, first, before the other replacements that add backslashes (backreference used because saferDev::all_args_here() misreads a string ending with a backslash)
+    json_strings <- base::gsub(pattern = "\"", replacement = "\\\"", x = json_strings, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = TRUE)
+    json_strings <- base::gsub(pattern = "\t", replacement = "\\t", x = json_strings, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = TRUE)
+    json_strings <- base::gsub(pattern = "\n", replacement = "\\n", x = json_strings, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = TRUE)
+    json_strings <- base::gsub(pattern = "[\\x01-\\x08\\x0b-\\x1f]", replacement = "", x = json_strings, ignore.case = FALSE, perl = TRUE, fixed = FALSE, useBytes = TRUE)
+    json_strings <- base::gsub(pattern = "<", replacement = "\\u003c", x = json_strings, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = TRUE)
+    nb_align_files <- base::length(x = align_files)
+    if(nb_align_files == 0){
+        align_json <- "[]"
+    }else{
+        align_json <- base::paste0(
+            "[",
+            base::paste0("{\"path\":\"", json_strings[base::seq_len(length.out = nb_align_files)], "\",\"text\":\"", json_strings[nb_align_files + base::seq_len(length.out = nb_align_files)], "\"}", collapse = ",", recycle0 = FALSE),
+            "]",
+            collapse = NULL,
+            recycle0 = FALSE
+        )
+    }
     viewer_lines <- base::readLines(con = "alignment_viewer.html", n = -1L, ok = TRUE, warn = FALSE, encoding = "UTF-8", skipNul = FALSE)
+    data_line <- "<script type=\"application/json\" id=\"alignment_files\">[]</script>" # line of bin/alignment_viewer.html replaced by the JSON array
+    data_pos <- base::which(x = viewer_lines == data_line, arr.ind = FALSE, useNames = TRUE)
+    if(base::length(x = data_pos) != 1){
+        base::stop(base::paste0("\n\n================\n\nINTERNAL ERROR IN Print_report PROCESS.\nTHE alignment_viewer.html FILE MUST CONTAIN THIS LINE ONCE:\n", data_line, "\nNUMBER OF SUCH LINES: ", base::length(x = data_pos), "\n\nPLEASE, REPORT AN ISSUE HERE https://gitlab.pasteur.fr/gmillot/repertoire_profiler/-/issues OR AT gael.millot<AT>pasteur.fr.\n\n========\n\n", collapse = NULL, recycle0 = FALSE), call. = FALSE, domain = NULL)
+    }
+    viewer_lines[data_pos] <- base::paste0("<script type=\"application/json\" id=\"alignment_files\">", align_json, "</script>", collapse = NULL, recycle0 = FALSE)
+    base::writeLines(text = viewer_lines, con = "alignment_viewer.html", sep = "\n", useBytes = TRUE) # viewer with the alignments, published in the reports folder
+    # the viewer page is written escaped in the srcdoc attribute of an iframe, so that it works inside this self-contained report. The escaped page is saved in the alignment_viewer_srcdoc.txt file, and the Print_report process puts it in place of the alignment_viewer_srcdoc_mark word of the iframe after the rendering, so that the alignments are not processed by quarto (pandoc needs several GB of memory for large alignments)
     viewer_html <- base::paste0(viewer_lines, collapse = "\n", recycle0 = FALSE)
-    viewer_html <- base::gsub(pattern = "&", replacement = "&amp;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = FALSE) # first, before the other replacements that add &
-    viewer_html <- base::gsub(pattern = "\"", replacement = "&quot;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = FALSE)
-    viewer_html <- base::gsub(pattern = "<", replacement = "&lt;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = FALSE)
-    viewer_html <- base::gsub(pattern = ">", replacement = "&gt;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = FALSE)
-    viewer_html <- base::gsub(pattern = "\n", replacement = "&#10;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = FALSE) # single line, inside the raw html block below
+    viewer_html <- base::gsub(pattern = "&", replacement = "&amp;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = TRUE) # first, before the other replacements that add &
+    viewer_html <- base::gsub(pattern = "\"", replacement = "&quot;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = TRUE)
+    viewer_html <- base::gsub(pattern = "<", replacement = "&lt;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = TRUE)
+    viewer_html <- base::gsub(pattern = ">", replacement = "&gt;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = TRUE)
+    viewer_html <- base::gsub(pattern = "\n", replacement = "&#10;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = TRUE) # single line
+    base::writeLines(text = viewer_html, con = "alignment_viewer_srcdoc.txt", sep = "\n", useBytes = TRUE)
     base::cat(
-        "\n\nClick <b>Choose the alignments folder</b> and select the <i>alignments</i> folder of the results, as explained in the help of the viewer below. To use the whole width of the screen, open the same viewer <a href=\"reports/alignment_viewer.html\" target=\"_blank\" rel=\"noopener\">in a separate browser tab</a>.\n\n",
-        "```{=html}\n<iframe id=\"alignment_viewer_frame\" title=\"Alignment viewer\" style=\"display: block; width: 100%; height: 85vh; min-height: 520px; border: 1px solid #d5d9df;\" srcdoc=\"",
-        viewer_html,
-        "\"></iframe>\n```\n\n",
+        "\n\nSelect the alignment to display in the <b>Alignment</b> list of the viewer below, among the nucleotide and amino acid alignments of the <i>alignments</i> folder of the results. To use the whole width of the screen, open the same viewer <a href=\"reports/alignment_viewer.html\" target=\"_blank\" rel=\"noopener\">in a separate browser tab</a>.\n\n",
+        "```{=html}\n<iframe id=\"alignment_viewer_frame\" title=\"Alignment viewer\" style=\"display: block; width: 100%; height: 85vh; min-height: 520px; border: 1px solid rgb(213, 217, 223);\" srcdoc=\"alignment_viewer_srcdoc_mark\"></iframe>\n```\n\n",
         file = "",
         sep = "",
         fill = FALSE,
@@ -784,7 +819,7 @@ if(nb_wanted > 0){
 
 #### Results
 
-Sequence Alignments are available in the [alignments/nuc](./alignments/nuc) folder for nucleotide alignments and in the [alignments/aa](./alignments/aa) folder for amino acids alignments. Click on the desired html files to see the alignments.<br><br>See [here](reports/alignments_viz.html) the ways to deal with alignment visualization and saving.<br><br>Interactive alignment viewer: open the <a href="#alignment-viewer" class="alignment-viewer-tab-link">Alignment viewer</a> tab at the top of this report, then choose the <i>alignments</i> folder of the results. Any alignment of the folder can be displayed, with a choice of colors, the FWR/CDR and V/D/J/C regions of each sequence (.gff files), the differences with a chosen sequence, and an export of the whole alignment as a PNG or SVG image.
+Sequence Alignments are available in the [alignments/nuc](./alignments/nuc) folder for nucleotide alignments and in the [alignments/aa](./alignments/aa) folder for amino acids alignments. Click on the desired html files to see the alignments.<br><br>See [here](reports/alignments_viz.html) the ways to deal with alignment visualization and saving.<br><br>Interactive alignment viewer: open the <a href="#alignment-viewer" class="alignment-viewer-tab-link">Alignment viewer</a> tab at the top of this report, then select an alignment of the <i>alignments</i> folder (nucleotides or amino acids) in its <b>Alignment</b> list. Each alignment can be displayed with a choice of colors, the FWR/CDR and V/D/J/C regions of each sequence (.gff files), the differences with a chosen sequence, and an export of the whole alignment as a PNG or SVG image.
     ')
     if(align_soft == "abalign"){
         tempo_read <- read_tsv_with_dummy("tsv/failed_abalign_align.tsv", 3)

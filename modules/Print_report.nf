@@ -13,7 +13,7 @@
 //      heavy_chain: to know if the analyzed data is VL or VH, because "Amino acid sequences phylogeny" section in html report is only displayed for VH
 // Outputs:
 //      "report.html": finalized html report for a specific run
-//      "alignment_viewer.html": interactive alignment viewer (copy of bin/alignment_viewer.html), also displayed in the Alignment viewer tab of the report
+//      "alignment_viewer.html": interactive alignment viewer (bin/alignment_viewer.html completed by the report template with the .fasta and .gff files of the alignments folder), also displayed in the Alignment viewer tab of the report
 //      "print_report.log": will contain any error or warning messages produced by rmardown::render
 process Print_report{
     label 'r_ext2'
@@ -105,8 +105,13 @@ process Print_report{
     else
         mkdir ./pdf
     fi
+    if [[ -d "${out_path}/alignments" ]]; then
+        cp -r "${out_path}/alignments" . # .fasta and .gff files written in the alignment viewer by the report template
+    else
+        mkdir ./alignments
+    fi
     cp -r "${projectDir}/bin/doc_images" .
-    cp "${projectDir}/bin/alignment_viewer.html" alignment_viewer.html # interactive alignment viewer, read by the report template for its Alignment viewer tab
+    cp "${projectDir}/bin/alignment_viewer.html" alignment_viewer.html # interactive alignment viewer, completed with the alignments by the report template for its Alignment viewer tab
     cp -r "${out_path}/reports" .
     # end remove symlink and import folder
 
@@ -251,6 +256,20 @@ process Print_report{
         if(html_here_ok == FALSE){
             # dir.create("reports", showWarnings = FALSE, recursive = TRUE)
             quarto::quarto_render(input = "alignments_vizu.rmd", output_file = "alignments_viz.html", quiet = TRUE)
+        }
+    ' |& tee -a print_report.log
+
+    # viewer page of the Alignment viewer tab (alignment_viewer_srcdoc.txt file written by the report template) put in the srcdoc attribute of its iframe after the rendering, so that the alignments are not processed by quarto. Separate Rscript call, as the expression of the Rscript -e call above is close to the maximal length accepted by R
+    Rscript -e '
+        if(base::file.exists("alignment_viewer_srcdoc.txt")){
+            report_lines <- base::readLines(con = "report.html", n = -1L, ok = TRUE, warn = FALSE, encoding = "UTF-8", skipNul = FALSE)
+            mark_pos <- base::grep(pattern = "alignment_viewer_srcdoc_mark", x = report_lines, ignore.case = FALSE, perl = FALSE, value = FALSE, fixed = TRUE, useBytes = TRUE, invert = FALSE)
+            if(base::length(x = mark_pos) != 1){
+                base::stop(base::paste0("\\n\\n================\\n\\nINTERNAL ERROR IN Print_report PROCESS.\\nTHE report.html FILE MUST CONTAIN THE alignment_viewer_srcdoc_mark WORD IN ONE LINE.\\nNUMBER OF LINES WITH THIS WORD: ", base::length(x = mark_pos), "\\n\\nPLEASE, REPORT AN ISSUE HERE https://gitlab.pasteur.fr/gmillot/repertoire_profiler/-/issues OR AT gael.millot<AT>pasteur.fr.\\n\\n========\\n\\n", collapse = NULL, recycle0 = FALSE), call. = FALSE, domain = NULL)
+            }
+            srcdoc <- base::paste0(base::readLines(con = "alignment_viewer_srcdoc.txt", n = -1L, ok = TRUE, warn = FALSE, encoding = "UTF-8", skipNul = FALSE), collapse = "&#10;", recycle0 = FALSE) # single line expected, newlines escaped otherwise
+            report_lines[mark_pos] <- base::sub(pattern = "alignment_viewer_srcdoc_mark", replacement = srcdoc, x = report_lines[mark_pos], ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = TRUE) # fixed = TRUE: replacement written as is; useBytes = TRUE: bytes processed, as the alignments may not be valid UTF-8
+            base::writeLines(text = report_lines, con = "report.html", sep = "\\n", useBytes = TRUE)
         }
     ' |& tee -a print_report.log
     """
