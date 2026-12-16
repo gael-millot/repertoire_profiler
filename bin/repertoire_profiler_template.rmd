@@ -220,6 +220,57 @@ if(nb_wanted == -1){
     }
 }
 ```
+
+[comment 9]: <> (The report is displayed in two tabs: Alignment viewer, which is the div below, and Report, which is the rest of the page. No quarto panel-tabset or div around the report, which would remove its headings from the table of contents: the tabs are switched by the script at the end of this file)
+
+```{=html}
+<style>
+.report-tab-bar{ margin-bottom: 20px; }
+#alignment_viewer_tab{ display: none; }
+#alignment_viewer_tab.active{ display: block; }
+.report-tab-hidden{ display: none !important; }
+</style>
+<ul class="nav nav-tabs report-tab-bar" role="tablist">
+<li class="nav-item" role="presentation"><a class="nav-link active" href="#" role="tab" data-report-tab="report_tab" aria-selected="true">Report</a></li>
+<li class="nav-item" role="presentation"><a class="nav-link" href="#" role="tab" data-report-tab="alignment_viewer_tab" aria-controls="alignment_viewer_tab" aria-selected="false">Alignment viewer</a></li>
+</ul>
+```
+
+:::::: {#alignment_viewer_tab role="tabpanel"}
+
+```{r, echo=FALSE, results='asis'}
+if(nb_wanted > 0){
+    if( ! base::file.exists("alignment_viewer.html")){
+        base::stop(base::paste0("\n\n================\n\nINTERNAL ERROR IN Print_report PROCESS.\nTHE alignment_viewer.html FILE IS MISSING IN THE WORK FOLDER.\n\nPLEASE, REPORT AN ISSUE HERE https://gitlab.pasteur.fr/gmillot/repertoire_profiler/-/issues OR AT gael.millot<AT>pasteur.fr.\n\n========\n\n", collapse = NULL, recycle0 = FALSE), call. = FALSE, domain = NULL)
+    }
+    # the viewer page (bin/alignment_viewer.html) is written escaped in the srcdoc attribute of an iframe, so that it works inside this self-contained report
+    viewer_lines <- base::readLines(con = "alignment_viewer.html", n = -1L, ok = TRUE, warn = FALSE, encoding = "UTF-8", skipNul = FALSE)
+    viewer_html <- base::paste0(viewer_lines, collapse = "\n", recycle0 = FALSE)
+    viewer_html <- base::gsub(pattern = "&", replacement = "&amp;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = FALSE) # first, before the other replacements that add &
+    viewer_html <- base::gsub(pattern = "\"", replacement = "&quot;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = FALSE)
+    viewer_html <- base::gsub(pattern = "<", replacement = "&lt;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = FALSE)
+    viewer_html <- base::gsub(pattern = ">", replacement = "&gt;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = FALSE)
+    viewer_html <- base::gsub(pattern = "\n", replacement = "&#10;", x = viewer_html, ignore.case = FALSE, perl = FALSE, fixed = TRUE, useBytes = FALSE) # single line, inside the raw html block below
+    base::cat(
+        "\n\nClick <b>Choose the alignments folder</b> and select the <i>alignments</i> folder of the results, as explained in the help of the viewer below. To use the whole width of the screen, open the same viewer <a href=\"reports/alignment_viewer.html\" target=\"_blank\" rel=\"noopener\">in a separate browser tab</a>.\n\n",
+        "```{=html}\n<iframe id=\"alignment_viewer_frame\" title=\"Alignment viewer\" style=\"display: block; width: 100%; height: 85vh; min-height: 520px; border: 1px solid #d5d9df;\" srcdoc=\"",
+        viewer_html,
+        "\"></iframe>\n```\n\n",
+        file = "",
+        sep = "",
+        fill = FALSE,
+        labels = NULL,
+        append = FALSE
+    )
+}else{
+    base::cat("\n\nNo wanted sequence detected.\n\n", file = "", sep = "", fill = FALSE, labels = NULL, append = FALSE)
+}
+```
+
+::::::
+
+[comment 10]: <> (end of the Alignment viewer tab)
+
 Description of the folders and files can be found [here](https://github.com/gael-millot/repertoire_profiler?tab=readme-ov-file#output)
 <br>
 The <i>[nextflow.config](./reports/nextflow.config.html)</i> file mentioned here is the one gathering all the parameters set for the present analysis. A copy is saved in the [reports](./reports) folder.
@@ -733,7 +784,7 @@ if(nb_wanted > 0){
 
 #### Results
 
-Sequence Alignments are available in the [alignments/nuc](./alignments/nuc) folder for nucleotide alignments and in the [alignments/aa](./alignments/aa) folder for amino acids alignments. Click on the desired html files to see the alignments.<br><br>See [here](reports/alignments_viz.html) the ways to deal with alignment visualization and saving.<br><br>Interactive alignment viewer: <a href="reports/alignment_viewer.html" target="_blank" rel="noopener">open it in a new tab</a>, then choose the <i>alignments</i> folder of the results. Any alignment of the folder can be displayed, with a choice of colors, the FWR/CDR and V/D/J/C regions of each sequence (.gff files), the differences with a chosen sequence, and an export of the whole alignment as a PNG or SVG image.
+Sequence Alignments are available in the [alignments/nuc](./alignments/nuc) folder for nucleotide alignments and in the [alignments/aa](./alignments/aa) folder for amino acids alignments. Click on the desired html files to see the alignments.<br><br>See [here](reports/alignments_viz.html) the ways to deal with alignment visualization and saving.<br><br>Interactive alignment viewer: open the <a href="#alignment-viewer" class="alignment-viewer-tab-link">Alignment viewer</a> tab at the top of this report, then choose the <i>alignments</i> folder of the results. Any alignment of the folder can be displayed, with a choice of colors, the FWR/CDR and V/D/J/C regions of each sequence (.gff files), the differences with a chosen sequence, and an export of the whole alignment as a PNG or SVG image.
     ')
     if(align_soft == "abalign"){
         tempo_read <- read_tsv_with_dummy("tsv/failed_abalign_align.tsv", 3)
@@ -870,6 +921,72 @@ Warning: the full .nextflow.log is in: ```r path```. Indeed, the one in the [rep
 
 
 <br><br>
+
+[comment 11]: <> (Switch of the tabs: the tab bar, the links of class alignment-viewer-tab-link that open the Alignment viewer tab, and the links of the table of contents that open the Report tab when the Alignment viewer tab is displayed)
+
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+    const tab_bar = document.querySelector(".report-tab-bar");
+    const viewer_tab = document.getElementById("alignment_viewer_tab");
+    if(tab_bar === null || viewer_tab === null){
+        return;
+    }
+    const tab_links = tab_bar.querySelectorAll("a[data-report-tab]");
+    // the Report tab is made of all the elements that follow the tab bar, except the Alignment viewer tab
+    const report_elements = [];
+    let after_bar = false;
+    for(const element of tab_bar.parentElement.children){
+        if(element === tab_bar){
+            after_bar = true;
+        }else if(after_bar === true && element !== viewer_tab){
+            report_elements.push(element);
+        }
+    }
+    let current_tab = "report_tab";
+    // displays the tab tab_id (report_tab or alignment_viewer_tab)
+    function show_tab(tab_id){
+        current_tab = tab_id;
+        const viewer_on = (tab_id === "alignment_viewer_tab");
+        viewer_tab.classList.toggle("active", viewer_on);
+        report_elements.forEach(function(element){
+            element.classList.toggle("report-tab-hidden", viewer_on);
+        });
+        tab_links.forEach(function(link){
+            const on = (link.getAttribute("data-report-tab") === tab_id);
+            link.classList.toggle("active", on);
+            link.setAttribute("aria-selected", on ? "true" : "false");
+        });
+    }
+    tab_links.forEach(function(link){
+        link.addEventListener("click", function(event){
+            event.preventDefault();
+            show_tab(link.getAttribute("data-report-tab"));
+        });
+    });
+    document.querySelectorAll("a.alignment-viewer-tab-link").forEach(function(link){
+        link.addEventListener("click", function(event){
+            event.preventDefault();
+            show_tab("alignment_viewer_tab");
+            tab_bar.scrollIntoView();
+        });
+    });
+    document.querySelectorAll('#TOC a[href^="#"]').forEach(function(link){
+        link.addEventListener("click", function(){
+            if(current_tab !== "report_tab"){
+                show_tab("report_tab");
+                const target = document.getElementById(decodeURIComponent(link.getAttribute("href").slice(1)));
+                if(target !== null){
+                    window.setTimeout(function(){
+                        target.scrollIntoView();
+                    }, 0);
+                }
+            }
+        });
+    });
+});
+</script>
+
+[comment 12]: <> (end of the switch of the tabs)
 
 <style>
   #TOC { max-width: 200px !important;}

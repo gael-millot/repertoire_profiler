@@ -13,7 +13,7 @@
 //      heavy_chain: to know if the analyzed data is VL or VH, because "Amino acid sequences phylogeny" section in html report is only displayed for VH
 // Outputs:
 //      "report.html": finalized html report for a specific run
-//      "alignment_viewer.html": interactive alignment viewer (copy of bin/alignment_viewer.html), linked in the report
+//      "alignment_viewer.html": interactive alignment viewer (copy of bin/alignment_viewer.html), also displayed in the Alignment viewer tab of the report
 //      "print_report.log": will contain any error or warning messages produced by rmardown::render
 process Print_report{
     label 'r_ext2'
@@ -106,7 +106,7 @@ process Print_report{
         mkdir ./pdf
     fi
     cp -r "${projectDir}/bin/doc_images" .
-    cp "${projectDir}/bin/alignment_viewer.html" alignment_viewer.html # interactive alignment viewer, linked in the report
+    cp "${projectDir}/bin/alignment_viewer.html" alignment_viewer.html # interactive alignment viewer, read by the report template for its Alignment viewer tab
     cp -r "${out_path}/reports" .
     # end remove symlink and import folder
 
