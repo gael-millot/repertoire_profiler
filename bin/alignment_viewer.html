@@ -35,6 +35,7 @@ body{
     background: #ffffff;
 }
 body.busy, body.busy *{ cursor: progress !important; }
+body.dragging, body.dragging *{ cursor: grabbing !important; }
 header{
     display: flex;
     flex-wrap: wrap;
@@ -195,7 +196,7 @@ canvas{ display: block; }
             <li>Change the <b>Colors</b> of the residues, tick <b>FWR/CDR</b> or <b>V/D/J/C</b> to display the regions of each sequence under its residues (click a colored square above the alignment to change the color of a region), tick <b>Differences</b> to display only the residues that differ from the chosen sequence (identical residues are replaced by &middot;), and export the whole alignment as a <b>PNG</b> or <b>SVG</b> image.</li>
         </ol>
         <p>Annotation files are paired with the alignment <i>&lt;name&gt;.fasta</i> by name, in the same folder: <i>fwr_cdr_&lt;name&gt;_biojs.gff</i> and <i>vdjc_&lt;name&gt;_biojs.gff</i> (or the <i>_jalview.gff</i> files if the <i>_biojs.gff</i> files are absent).</p>
-        <p>Hover over a residue to see its position in the sequence and its regions. Click a sequence name to display the differences with this sequence. Scroll with the mouse wheel (hold Shift to scroll horizontally). In the exported images, <b>wrap every</b> splits the alignment into blocks of this number of columns.</p>
+        <p>Hover over a residue to see its position in the sequence and its regions. Click a sequence name to display the differences with this sequence. Scroll with the mouse wheel (hold Shift to scroll horizontally), or slide the alignment: hold down the right button of the mouse on the alignment and move the mouse. In the exported images, <b>wrap every</b> splits the alignment into blocks of this number of columns.</p>
         <p>Click <b>Help</b> to show or hide this text.</p>
     </div>
 </div>
@@ -297,6 +298,8 @@ const state = {
     load_token: 0,
     draw_queued: false,
     busy: false,
+    drag: null, // slide of the alignment in progress (right button of the mouse held down): {id, x, y, left, top}
+    drag_end: -Infinity, // time of the end of the last slide
     user_colors: {fwr_cdr: {}, vdjc: {}} // annotation colors changed by the user
 };
 const measure_ctx = document.createElement("canvas").getContext("2d");
@@ -1652,6 +1655,60 @@ function wheelPixels(e, v){
     return v * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.scroll.clientHeight : 1);
 }
 
+function startDrag(e){
+    // slide of the alignment: right button of the mouse pressed on the alignment
+    const sc = el.scroll;
+    if(e.button !== 2 || e.pointerType !== "mouse" || state.cur === null || state.drag !== null){
+        return;
+    }
+    const rect = sc.getBoundingClientRect();
+    if(e.clientX - rect.left >= sc.clientWidth || e.clientY - rect.top >= sc.clientHeight){
+        return; // scrollbars
+    }
+    try{
+        sc.setPointerCapture(e.pointerId); // the slide goes on when the mouse leaves the alignment
+    }catch(err){
+        return; // pointer not active: no slide
+    }
+    state.drag = {id: e.pointerId, x: e.clientX, y: e.clientY, left: sc.scrollLeft, top: sc.scrollTop};
+    document.body.classList.add("dragging");
+    hideTip();
+}
+
+function moveDrag(e){
+    // the alignment follows the mouse
+    const d = state.drag;
+    if(d === null || e.pointerId !== d.id){
+        return;
+    }
+    if((e.buttons & 2) === 0){
+        endDrag(e); // right button released without pointerup event
+        return;
+    }
+    el.scroll.scrollLeft = d.left - (e.clientX - d.x);
+    el.scroll.scrollTop = d.top - (e.clientY - d.y);
+}
+
+function endDrag(e){
+    const d = state.drag;
+    if(d === null || e.pointerId !== d.id){
+        return;
+    }
+    state.drag = null;
+    state.drag_end = performance.now();
+    document.body.classList.remove("dragging");
+    if(el.scroll.hasPointerCapture(e.pointerId)){
+        el.scroll.releasePointerCapture(e.pointerId);
+    }
+}
+
+function blockMenu(e){
+    // no menu of the browser on the alignment, nor at the end of a slide (on Windows, the menu opens where the right button is released, possibly outside the alignment)
+    if(state.drag !== null || performance.now() - state.drag_end < 500 || el.scroll.contains(e.target)){
+        e.preventDefault();
+    }
+}
+
 function init(){
     el.align.addEventListener("change", () => {
         const f = state.fastas[Number(el.align.value)];
@@ -1689,7 +1746,7 @@ function init(){
     el.scroll.addEventListener("mousemove", e => {
         const cur = state.cur;
         const L = state.L;
-        if(cur === null || L === null){
+        if(cur === null || L === null || state.drag !== null){
             return;
         }
         const sc = el.scroll;
@@ -1709,6 +1766,19 @@ function init(){
         showTip(e.clientX, e.clientY, tipHtml(r, c));
     });
     el.scroll.addEventListener("mouseleave", hideTip);
+    el.scroll.addEventListener("pointerdown", startDrag);
+    el.scroll.addEventListener("pointermove", moveDrag);
+    for(const type of ["pointerup", "pointercancel", "lostpointercapture"]){
+        el.scroll.addEventListener(type, endDrag);
+    }
+    document.addEventListener("contextmenu", blockMenu);
+    try{
+        if(window.parent !== window){
+            window.parent.document.addEventListener("contextmenu", blockMenu); // page that displays this viewer in an iframe (Alignment viewer tab of report.html), where the right button can be released at the end of a slide
+        }
+    }catch(err){
+        // page of another origin: not reachable
+    }
     el.names.addEventListener("mousemove", e => {
         const r = nameRowAt(e);
         if(r < 0){
