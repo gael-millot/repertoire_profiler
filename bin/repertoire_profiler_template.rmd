@@ -290,7 +290,7 @@ if(nb_wanted > 0){
     base::writeLines(text = viewer_html, con = "alignment_viewer_srcdoc.txt", sep = "\n", useBytes = TRUE)
     base::cat(
         "\n\nSelect the alignment to display in the <b>Alignment</b> list of the viewer below, among the nucleotide and amino acid alignments of the <i>alignments</i> folder of the results. To use the whole width of the screen, open the same viewer <a href=\"reports/alignment_viewer.html\" target=\"_blank\" rel=\"noopener\">in a separate browser tab</a>.\n\n",
-        "```{=html}\n<iframe id=\"alignment_viewer_frame\" title=\"Alignment viewer\" style=\"display: block; width: 100%; height: 85vh; min-height: 520px; border: 1px solid rgb(213, 217, 223);\" srcdoc=\"alignment_viewer_srcdoc_mark\"></iframe>\n```\n\n",
+        "```{=html}\n<iframe id=\"alignment_viewer_frame\" title=\"Alignment viewer\" style=\"display: block; width: 100%; height: calc(100vh - 12px); min-height: 520px; border: 1px solid rgb(213, 217, 223);\" srcdoc=\"alignment_viewer_srcdoc_mark\"></iframe>\n```\n\n",
         file = "",
         sep = "",
         fill = FALSE,
@@ -957,7 +957,7 @@ Warning: the full .nextflow.log is in: ```r path```. Indeed, the one in the [rep
 
 <br><br>
 
-[comment 11]: <> (Switch of the tabs: the tab bar, the links of class alignment-viewer-tab-link that open the Alignment viewer tab, and the links of the table of contents that open the Report tab when the Alignment viewer tab is displayed)
+[comment 11]: <> (Switch of the tabs: the tab bar, the links of class alignment-viewer-tab-link that open the Alignment viewer tab, and the links of the table of contents that open the Report tab when the Alignment viewer tab is displayed. When the Alignment viewer tab is displayed, its viewer, as high as the window, is widened up to the right side of the window and the page is scrolled to it)
 
 <script>
 document.addEventListener("DOMContentLoaded", function(){
@@ -977,7 +977,19 @@ document.addEventListener("DOMContentLoaded", function(){
             report_elements.push(element);
         }
     }
+    const frame = document.getElementById("alignment_viewer_frame"); // viewer of the Alignment viewer tab, absent when no wanted sequence
     let current_tab = "report_tab";
+    // width of the viewer: from the left side of the report column to the right side of the window (empty right margin of the report)
+    function fit_frame(){
+        if(frame === null || current_tab !== "alignment_viewer_tab"){
+            return;
+        }
+        frame.style.width = "100%";
+        const width = Math.floor(document.documentElement.clientWidth - frame.getBoundingClientRect().left - 16);
+        if(width > frame.offsetWidth){
+            frame.style.width = width + "px";
+        }
+    }
     // displays the tab tab_id (report_tab or alignment_viewer_tab)
     function show_tab(tab_id){
         current_tab = tab_id;
@@ -991,6 +1003,10 @@ document.addEventListener("DOMContentLoaded", function(){
             link.classList.toggle("active", on);
             link.setAttribute("aria-selected", on ? "true" : "false");
         });
+        if(viewer_on && frame !== null){
+            fit_frame();
+            window.scrollTo(0, window.scrollY + frame.getBoundingClientRect().top - 6); // the viewer, as high as the window, fills it
+        }
     }
     tab_links.forEach(function(link){
         link.addEventListener("click", function(event){
@@ -1001,10 +1017,13 @@ document.addEventListener("DOMContentLoaded", function(){
     document.querySelectorAll("a.alignment-viewer-tab-link").forEach(function(link){
         link.addEventListener("click", function(event){
             event.preventDefault();
-            show_tab("alignment_viewer_tab");
-            tab_bar.scrollIntoView();
+            show_tab("alignment_viewer_tab"); // scrolled to the viewer
+            if(frame === null){
+                tab_bar.scrollIntoView();
+            }
         });
     });
+    window.addEventListener("resize", fit_frame);
     document.querySelectorAll('#TOC a[href^="#"]').forEach(function(link){
         link.addEventListener("click", function(){
             if(current_tab !== "report_tab"){
